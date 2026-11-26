@@ -4,7 +4,34 @@ Shift Management App is a hospital scheduling application for nursing staff. The
 
 ## Project status
 
-The Next.js scaffold serves a Persian RTL landing page. Prisma defines the schedule database and includes an initial PostgreSQL migration and development seed. Docker Compose startup is scheduled for Phase 4.
+The Next.js scaffold serves a Persian RTL landing page. Docker Compose runs it alongside PostgreSQL and applies the Prisma migration before starting the app.
+
+## Docker Compose
+
+1. Copy `.env.example` to `.env`. Set `POSTGRES_PASSWORD` and use the same PostgreSQL credentials in `DATABASE_URL` and `DOCKER_DATABASE_URL`. URL-encode special characters in the URLs. The host URL connects to `127.0.0.1:5433`. The container URL connects to `db:5432`.
+2. Build and start the stack, then check its status.
+
+   ```sh
+   docker compose up --build --wait
+   docker compose ps --all
+   ```
+
+3. Open http://127.0.0.1:3001. PostgreSQL and the app should be healthy, and the `migrate` service should have exited with code `0`.
+
+| Service | Host address | Container port |
+| --- | --- | --- |
+| Next.js | `127.0.0.1:3001` | `3001` |
+| PostgreSQL | `127.0.0.1:5433` | `5432` |
+
+The `shift-management-app` Compose project owns its network and PostgreSQL volume. Port `3000` is reserved for the other application. The default Node.js and PostgreSQL images come from Docker Official Images on public ECR. To use a different image source, set `NODE_IMAGE` or `POSTGRES_IMAGE` in `.env`.
+
+To load sample data, set `SEED_HEAD_NURSE_PASSWORD` in `.env` and run the seed from the migration image.
+
+```sh
+docker compose run --rm -e SEED_HEAD_NURSE_PASSWORD migrate npm run db:seed
+```
+
+Inspect startup logs with `docker compose logs db migrate app`. Stop the stack with `docker compose down`. The named PostgreSQL volume retains the data for the next startup. Keep `.env` outside version control.
 
 ## Local environment
 
@@ -41,15 +68,6 @@ npm run db:seed
 The seed creates the `demo-head-nurse` account, three demo nurses, and assignments for the current Jalali month in `Asia/Tehran`. Running it again inserts missing demo rows and preserves existing passwords, profiles, and assignments. The sample nurse accounts receive random passwords. Keep `.env` outside version control.
 
 Use `npm run db:migrate -- --name <change_name>` to create a migration after editing `prisma/schema.prisma`. Use `npm run db:migrate:deploy` to apply committed migrations to an existing database. `npm run db:generate` regenerates the Prisma client. Build, type-check, and seed commands generate the client automatically.
-
-## Planned Docker ports
-
-| Service | Host port | Container port |
-| --- | --- | --- |
-| Next.js | `3001` | `3001` |
-| PostgreSQL | `5433` | `5432` |
-
-Port `3000` is reserved for the user’s other application. Compose will use a project-specific network and PostgreSQL volume. Startup, shutdown, and test commands will be documented as those phases are verified.
 
 ## Project documents
 

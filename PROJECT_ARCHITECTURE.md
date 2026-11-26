@@ -60,6 +60,8 @@ A missing assignment and `OFF` both count as a day without a scheduled shift. Mi
 
 ## Runtime and verification
 
-Docker Compose will run Next.js on host port `3001` and PostgreSQL on host port `5433`, with PostgreSQL using port `5432` inside the Compose network. PostgreSQL data lives in a project-scoped named volume. The app starts after PostgreSQL is healthy and Prisma migrations have completed successfully. Connection settings and credentials come from the environment.
+Docker Compose publishes Next.js on `127.0.0.1:3001` and PostgreSQL on `127.0.0.1:5433`, with PostgreSQL using port `5432` inside the Compose network. A project-scoped named volume stores PostgreSQL data. Connection settings and credentials come from the environment.
+
+The Dockerfile shares an npm dependency stage between the Next.js build and the database tooling image. The app image serves Next.js standalone output as a non-root user. Compose runs migrations through a one-shot service after PostgreSQL passes its TCP health check. The app starts after the migration service exits successfully and exposes an HTTP health check.
 
 Unit tests cover calendar arithmetic, search, validation, and authorization rules. Integration tests use PostgreSQL to cover monthly retrieval, assignment operations, concurrency and duplicate handling, and permission boundaries. GitHub Actions runs validation, type checking, lint, tests, and the production build on pushes and pull requests. A production deployment workflow can be configured once infrastructure and credentials are available.

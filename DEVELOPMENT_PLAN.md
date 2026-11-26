@@ -18,6 +18,12 @@ Added Prisma 7, the PostgreSQL schema and initial migration, generated client co
 
 Prisma schema validation, lint, type checking, and the production build passed. A scoped Effect 3.22.5 override patched a transitive Prisma CLI dependency, and the npm audit passed. Docker Hub returned HTTP 403, so verification used the Docker Official Images copy at `public.ecr.aws/docker/library/postgres:17-alpine`.
 
+## Phase 4 Docker Compose
+
+Built the standalone Next.js app and the database tooling images. An isolated Compose project verified that a failed migration blocks startup and that valid credentials result in a successful migration followed by healthy PostgreSQL and app services. The Persian RTL page and its stylesheet loaded on `127.0.0.1:3001`, and host Prisma connected to PostgreSQL on `127.0.0.1:5433`.
+
+The documented Compose seed command ran successfully. A full shutdown preserved the named volume, and the next startup recovered all nine seeded assignments and a saved change. Compose validation, Prisma validation, lint, type checking, and the local production build passed. The isolated test stack was removed after verification.
+
 ## Delivery phases
 
 | Phase | Deliverable | Exit checks |

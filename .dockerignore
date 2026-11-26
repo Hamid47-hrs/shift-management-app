@@ -1,0 +1,14 @@
+.git
+.agents
+.aws
+.codex
+**/.env*
+**/*.pem
+**/*.log
+**/*.tsbuildinfo
+node_modules
+.next
+out
+coverage
+next-env.d.ts
+src/generated/prisma
