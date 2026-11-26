@@ -3,11 +3,16 @@
 import { useActionState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { signIn } from "./actions";
+import type { JalaliMonth } from "@/lib/calendar/month-selection";
 
-export function SignInForm() {
+export function SignInForm({ month }: { month?: JalaliMonth }) {
   const [message, action, pending] = useActionState(signIn, "");
   return (
     <form action={action} className="signin-form">
+      {month && <>
+        <input type="hidden" name="year" value={month.year} />
+        <input type="hidden" name="month" value={month.month} />
+      </>}
       <label htmlFor="username">نام کاربری</label>
       <input id="username" name="username" dir="auto" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={128} required />
       <label htmlFor="password">گذرواژه</label>

@@ -30,6 +30,12 @@ The dashboard renders the current Tehran month from PostgreSQL with Persian week
 
 Browser checks passed against the local production build and Docker Compose with seeded PostgreSQL. They covered all three roles, sign-out and expiry, loading, empty states, database error recovery, and RTL scrolling at desktop and mobile widths. Three regression tests cover calendar boundaries and password verification. Prisma schema drift checks, lint, type checking, and the production build passed. Compose verification used the optional Debian package mirror build argument because the default mirror timed out.
 
+## Phase 6 search and month navigation
+
+Added previous and next month links, server-validated Jalali month URLs, and live nurse name search. A bookmarked month survives sign-in. The search field accepts Persian and Arabic spelling variants and keeps its value during month navigation. Each page still shows totals for the entire selected month.
+
+All nine unit tests, lint, type checking, and the production build passed. Chrome checks against isolated PostgreSQL data covered year boundaries, browser history, invalid links, keyboard navigation, mobile layout, search, and empty states. Browsing an unrecorded month and filtering the roster preserved all stored schedules and assignments.
+
 ## Delivery phases
 
 | Phase | Deliverable | Exit checks |

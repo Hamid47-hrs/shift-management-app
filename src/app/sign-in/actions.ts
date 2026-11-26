@@ -5,6 +5,7 @@ import { z } from "zod";
 import { verifyPassword } from "@/server/auth/password";
 import { canViewSchedule, endSession, startSession } from "@/server/auth/session";
 import { database } from "@/server/db/connection";
+import { monthHref, monthQuery } from "@/lib/calendar/month-selection";
 
 const credentials = z.object({
   username: z.string().trim().min(1).max(128),
@@ -26,7 +27,8 @@ export async function signIn(_previous: string, form: FormData) {
   } catch {
     return "ورود در حال حاضر ممکن نیست. دوباره تلاش کنید.";
   }
-  redirect("/");
+  const { data: month } = monthQuery.safeParse({ year: form.get("year"), month: form.get("month") });
+  redirect(month ? monthHref(month) : "/");
 }
 
 export async function signOut() {

@@ -25,7 +25,7 @@ tests/                     Unit and PostgreSQL integration tests
 
 The `@/` import alias resolves within `src`. Prisma generates client code under `src/generated/prisma`. Migration SQL is tracked in `prisma/migrations`, and the client is generated from the schema during checks and builds.
 
-The schedule page and schedule service check the current session and role before loading the roster. A server-side Prisma query selects nurse identities and assignments for the displayed month. The client will filter the returned roster for live name search. Assignment forms will submit to Server Actions that check authorization and validate input with Zod.
+The schedule page validates the Jalali `year` and `month` query parameters with Zod. The page and schedule service check the current session and role before loading the roster. A server-side Prisma query selects nurse identities and assignments for the displayed month. The client filters the loaded rows by name as the user types. Month totals are computed from the complete roster. Assignment forms will submit to Server Actions that check authorization and validate input with Zod.
 
 ## Data model
 

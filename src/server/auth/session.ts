@@ -4,6 +4,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { UserRole } from "@/generated/prisma/enums";
+import { monthHref, type JalaliMonth } from "@/lib/calendar/month-selection";
 import { database } from "../db/connection";
 
 const cookieName = "shift_session";
@@ -27,9 +28,9 @@ export const currentUser = cache(async () => {
   return session?.user ?? null;
 });
 
-export async function requireScheduleUser() {
+export async function requireScheduleUser(month?: JalaliMonth) {
   const user = await currentUser();
-  if (!user || !canViewSchedule(user.role)) redirect("/sign-in");
+  if (!user || !canViewSchedule(user.role)) redirect(month ? monthHref(month, "/sign-in") : "/sign-in");
   return user;
 }
 

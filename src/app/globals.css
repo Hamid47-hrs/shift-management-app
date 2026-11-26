@@ -49,7 +49,17 @@ button:disabled { cursor: wait; opacity: .75; }
 .metric dt, .panel-heading p { font-size: 13px; color: var(--muted); }
 .metric dd { font-size: 26px; line-height: 1.35; font-weight: 680; }
 .schedule-panel { overflow: hidden; box-shadow: 0 3px 14px #1a444408; }
-.panel-heading { padding: 20px 24px; gap: 12px; }
+.schedule-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 20px 24px; }
+.panel-heading { gap: 12px; flex-wrap: wrap; }
+.month-buttons { display: flex; gap: 4px; }
+.month-buttons a, .month-buttons button, .nurse-search button { display: grid; place-items: center; border-radius: 7px; min-width: 36px; height: 36px; color: var(--teal); }
+.month-buttons a, .month-buttons button { border: 1px solid var(--line); }
+.month-buttons a:hover, .nurse-search button:hover { background: #eef7f2; }
+.month-buttons button:disabled { color: var(--muted); opacity: .45; cursor: default; }
+.nurse-search { display: flex; align-items: center; gap: 7px; padding-inline: 10px 4px; min-height: 42px; width: min(100%, 270px); border: 1px solid #b9cdc5; border-radius: 8px; color: var(--muted); }
+.nurse-search:focus-within { outline: 2px solid #138575; outline-offset: 1px; }
+.nurse-search input { flex: 1; min-width: 0; outline: 0; font-size: 14px; color: var(--ink); }
+.nurse-search input::-webkit-search-cancel-button { display: none; }
 .panel-icon { width: 43px; height: 43px; border-radius: 12px; }
 .panel-heading h2 { font-size: 23px; font-weight: 720; }
 .roster-scroll { position: relative; overflow-x: auto; scrollbar-color: #91b0a7 #eff4f1; border-block: 1px solid var(--line); }
@@ -111,7 +121,8 @@ button:disabled { cursor: wait; opacity: .75; }
   .metric-icon svg { width: 17px; }
   .metric dt { font-size: 12px; }
   .metric dd { font-size: 20px; }
-  .panel-heading, .legend { padding: 16px; }
+  .schedule-toolbar, .legend { padding: 16px; }
+  .nurse-search { width: 100%; }
   .roster-table .nurse-cell { min-width: 134px; padding-inline: 9px; }
   .nurse-identity .initial { display: none; }
 }
