@@ -1,0 +1,23 @@
+# Development plan
+
+## Phase 1 inspection
+
+The workspace contained only `.git`. The repository was initialized on `master` with no commits, staged changes, or GitHub remote. Git author identity was configured. Docker’s active `desktop-linux` context had no containers or named volumes, and ports `3000`, `3001`, and `5433` had no detected TCP listeners or Windows exclusions. Port `3000` remains reserved by the user. The read-only inspection used the reviewed fallback after the managed shell failed to start.
+
+The user approved the architecture on November 26, 2026. [Project architecture](PROJECT_ARCHITECTURE.md)
+
+## Delivery phases
+
+| Phase | Deliverable | Exit checks |
+| --- | --- | --- |
+| 1. Inspection and design | Inspect Git, the workspace, toolchain, Docker, and ports. Record the approved architecture and roadmap. | Review documented findings, check whitespace and staged files, and commit the three documentation files. |
+| 2. Application setup | Scaffold Next.js App Router, strict TypeScript, Tailwind, ESLint, and the module layout. Add the lockfile and `.gitignore`. | Run lint, type checking, and a production build. |
+| 3. PostgreSQL and Prisma | Implement the schema, initial migration, repeatable development seed, and `.env.example`. | Validate the schema, run migrations and seed against PostgreSQL, and verify date and uniqueness constraints. |
+| 4. Docker Compose | Add a Dockerfile, app and database services, health checks, migration startup, and a dedicated named volume. Document startup and shutdown. | Start the stack on ports `3001` and `5433`, check service health, and verify persistence across restarts. |
+| 5. Head Nurse dashboard | Add sign-in and server-side access checks. Render the Persian RTL monthly grid with a sticky nurse column and shift legend. | Check role gating, keyboard access, horizontal scrolling, and loading, empty, and error views. |
+| 6. Search and navigation | Add live nurse name filtering and previous/next Jalali month controls backed by the URL. | Test name matching, 29–31 day Jalali months, year boundaries, and conversions across Gregorian February in common and leap years. |
+| 7. Assignment management | Add the `تعریف شیفت جدید` button, Persian assignment forms, editing, deletion confirmation, and reassignment. | Verify durable create, update, delete, and move operations, duplicate rejection, and stale edit handling. |
+| 8. Tests and reliability | Complete service tests and verify database error handling and access boundaries, including direct Server Action access. | Run the unit and PostgreSQL integration suites, including monthly retrieval and role checks. |
+| 9. GitHub Actions and release checks | Add push and pull-request CI. Complete setup, migration, seeding, testing, and CI documentation. | Run the CI commands locally and verify the finished Compose workflow. Check hosted CI when a GitHub remote is configured. |
+
+For each phase, run its checks, fix failures, review the changes, update the project documents, and make a focused local Git commit. Progress reports record completed work, verification results, and the remaining phases. Deployment requires configured infrastructure and credentials.

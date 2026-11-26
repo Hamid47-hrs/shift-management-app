@@ -1,0 +1,62 @@
+# Project architecture
+
+## Scope and technology
+
+The first release provides a Persian, right-to-left Head Nurse dashboard for viewing and managing monthly nursing schedules. `HEAD_NURSE` and `ADMIN` accounts can use that dashboard. `NURSE` accounts are denied access to the dashboard and its schedule operations. Dedicated Admin and Nurse dashboards, leave requests, and shift-change requests belong to later releases.
+
+Next.js App Router renders the dashboard using strict TypeScript and Tailwind CSS. Prisma provides server-side access to PostgreSQL, and Zod validates request inputs and application configuration. The project uses npm with a committed lockfile. Stable compatible dependency versions will be pinned during setup.
+
+## Repository layout
+
+```text
+src/
+  app/                     Pages, layouts, and Server Actions
+  components/ui/           Shared form, dialog, and feedback components
+  features/schedule/       Schedule grid, month controls, search, and forms
+  server/auth/             Sign-in, sessions, and authorization
+  server/schedule/         Schedule rules and Prisma queries
+  lib/calendar/            Jalali conversion, month arithmetic, and formatting
+  lib/config/              Validated environment and application settings
+prisma/                    Database schema, migrations, and seed script
+tests/                     Unit and PostgreSQL integration tests
+.github/workflows/         Continuous integration
+```
+
+The schedule page checks the session and role before loading rows and assignments through the schedule service. The client filters the returned nurse roster for live name search. Assignment forms submit to Server Actions, which check the session and role again, validate input with Zod, and pass typed data to the schedule service. Prisma stays in server-side modules.
+
+## Data model
+
+| Model | Fields and constraints |
+| --- | --- |
+| `User` | `id`, `fullName`, unique `username`, `passwordHash`, `role`, `createdAt`, `updatedAt`. A user can have one nurse profile. |
+| `Nurse` | `id`, unique foreign key `userId`, unique `employeeNumber`, `isActive`, `createdAt`, `updatedAt`. A nurse can have many assignments. |
+| `ShiftSchedule` | `id`, Jalali `year`, Jalali `month`, `createdAt`, `updatedAt`. The pair `(year, month)` is unique. |
+| `ShiftAssignment` | `id`, foreign keys `scheduleId` and `nurseId`, `date`, `shiftType`, `revision`, `createdAt`, `updatedAt`. Each `(nurseId, date)` is unique across schedules. Index `(scheduleId, date)` supports monthly retrieval. |
+
+Prisma enums define the roles `ADMIN`, `HEAD_NURSE`, and `NURSE`, and the shift types `DAY`, `EVENING`, `NIGHT`, `OFF`, and `LEAVE`. Assignment dates use PostgreSQL `DATE` with Gregorian calendar values. Audit timestamps use `timestamptz` and represent UTC instants. Future leave and shift-change request models can reference users, nurses, and assignments through foreign keys.
+
+Username-based sign-in uses password hashes and database-backed sessions. Initial credentials are supplied outside version control through a development seed or a bootstrap command.
+
+## Calendar and schedule behavior
+
+- The URL identifies the displayed Jalali year and month. The default month is based on `Asia/Tehran`. One calendar module handles Jalali month lengths of 29, 30, or 31 days, date conversion across Gregorian month boundaries, and month navigation across Jalali year boundaries.
+- The grid shows every day of the selected month, with Persian weekday and date headers. The nurse column stays visible during horizontal scrolling. Live search matches names case-insensitively where applicable and normalizes common Persian and Arabic character variants.
+- All nurses appear in the grid, including inactive nurses whose schedules may need to be reviewed. New assignments and moves to another nurse require an active destination nurse. Existing assignments remain editable.
+- The first assignment creates its monthly schedule in the same transaction. The service derives the schedule month from the assignment date. A reassignment across months updates the date and schedule together. Duplicate destinations produce a conflict, and revision checks detect stale edits and deletions.
+- Deletion requires explicit confirmation. Validation and conflict messages appear in Persian. The grid has loading, empty, and error states.
+
+| Shift | Symbol | Background |
+| --- | --- | --- |
+| `DAY` | D | Green |
+| `EVENING` | E | Yellow |
+| `NIGHT` | N | Red |
+| `OFF` | - | White |
+| `LEAVE` | × | Gray |
+
+A missing assignment and `OFF` both count as a day without a scheduled shift. Missing assignments appear as empty cells. An explicit `OFF` appears as a white `-` cell and can be edited or deleted like any other assignment.
+
+## Runtime and verification
+
+Docker Compose will run Next.js on host port `3001` and PostgreSQL on host port `5433`, with PostgreSQL using port `5432` inside the Compose network. PostgreSQL data lives in a project-scoped named volume. The app starts after PostgreSQL is healthy and Prisma migrations have completed successfully. Connection settings and credentials come from the environment.
+
+Unit tests cover calendar arithmetic, search, validation, and authorization rules. Integration tests use PostgreSQL to cover monthly retrieval, assignment operations, concurrency and duplicate handling, and permission boundaries. GitHub Actions runs validation, type checking, lint, tests, and the production build on pushes and pull requests. A production deployment workflow can be configured once infrastructure and credentials are available.
