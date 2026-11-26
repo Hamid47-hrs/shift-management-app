@@ -4,7 +4,7 @@ Shift Management App is a hospital scheduling application for nursing staff. The
 
 ## Project status
 
-The Next.js scaffold serves a Persian RTL landing page. Docker Compose runs it alongside PostgreSQL and applies the Prisma migration before starting the app.
+The Persian RTL dashboard at `/` displays the current Jalali month and all registered nurses. Head Nurses and Admins sign in at `/sign-in`. Each row shows the nurse’s employee number and daily assignments. Empty cells indicate an unassigned date, and a white dash indicates an explicitly assigned day off.
 
 ## Docker Compose
 
@@ -33,6 +33,8 @@ docker compose run --rm -e SEED_HEAD_NURSE_PASSWORD migrate npm run db:seed
 
 Inspect startup logs with `docker compose logs db migrate app`. Stop the stack with `docker compose down`. The named PostgreSQL volume retains the data for the next startup. Keep `.env` outside version control.
 
+If the default Debian package mirror is unreachable while installing OpenSSL, build with `docker compose build --build-arg DEBIAN_MIRROR=<mirror-base-url>`, then run `docker compose up --wait`. The mirror must serve both the Debian and Debian security repositories.
+
 ## Local environment
 
 Use Node.js 24 and npm. The scaffold was set up with Node.js `24.18.1` and npm `11.16.0`.
@@ -48,6 +50,7 @@ Open http://localhost:3001. Stop the development server with `Ctrl+C`.
 
 ```sh
 npm run lint
+npm test
 npm run typecheck
 npm run build
 npm run start
@@ -66,6 +69,8 @@ npm run db:seed
 ```
 
 The seed creates the `demo-head-nurse` account, three demo nurses, and assignments for the current Jalali month in `Asia/Tehran`. Running it again inserts missing demo rows and preserves existing passwords, profiles, and assignments. The sample nurse accounts receive random passwords. Keep `.env` outside version control.
+
+For a first sign-in, run the development seed and enter `demo-head-nurse` with the password supplied on the first seed. The dashboard reads the live PostgreSQL roster. The sign-out control is in the top bar. Sessions expire after 12 hours, and signing out revokes the session immediately. Production uses a Secure cookie. Access the local Compose stack through the loopback address in the Docker instructions and use HTTPS on deployed hosts.
 
 Use `npm run db:migrate -- --name <change_name>` to create a migration after editing `prisma/schema.prisma`. Use `npm run db:migrate:deploy` to apply committed migrations to an existing database. `npm run db:generate` regenerates the Prisma client. Build, type-check, and seed commands generate the client automatically.
 

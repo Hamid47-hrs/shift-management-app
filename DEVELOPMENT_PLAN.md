@@ -24,6 +24,12 @@ Built the standalone Next.js app and the database tooling images. An isolated Co
 
 The documented Compose seed command ran successfully. A full shutdown preserved the named volume, and the next startup recovered all nine seeded assignments and a saved change. Compose validation, Prisma validation, lint, type checking, and the local production build passed. The isolated test stack was removed after verification.
 
+## Phase 5 Head Nurse dashboard
+
+The dashboard renders the current Tehran month from PostgreSQL with Persian weekdays, a sticky nurse column, keyboard scrolling, and all five shift symbols. The sign-in flow issues 12-hour database-backed sessions and checks the account’s current role on protected reads. The session table is introduced in a separate migration for existing installations.
+
+Browser checks passed against the local production build and Docker Compose with seeded PostgreSQL. They covered all three roles, sign-out and expiry, loading, empty states, database error recovery, and RTL scrolling at desktop and mobile widths. Three regression tests cover calendar boundaries and password verification. Prisma schema drift checks, lint, type checking, and the production build passed. Compose verification used the optional Debian package mirror build argument because the default mirror timed out.
+
 ## Delivery phases
 
 | Phase | Deliverable | Exit checks |

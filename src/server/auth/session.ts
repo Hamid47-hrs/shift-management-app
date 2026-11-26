@@ -1,0 +1,57 @@
+import "server-only";
+import { createHash, randomBytes } from "node:crypto";
+import { cache } from "react";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { UserRole } from "@/generated/prisma/enums";
+import { database } from "../db/connection";
+
+const cookieName = "shift_session";
+const sessionDuration = 12 * 60 * 60 * 1000;
+
+export function canViewSchedule(role: UserRole) {
+  return role === UserRole.HEAD_NURSE || role === UserRole.ADMIN;
+}
+
+function digest(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+export const currentUser = cache(async () => {
+  const token = (await cookies()).get(cookieName)?.value;
+  if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
+  const session = await database().session.findFirst({
+    where: { tokenHash: digest(token), expiresAt: { gt: new Date() } },
+    select: { user: { select: { id: true, fullName: true, role: true } } },
+  });
+  return session?.user ?? null;
+});
+
+export async function requireScheduleUser() {
+  const user = await currentUser();
+  if (!user || !canViewSchedule(user.role)) redirect("/sign-in");
+  return user;
+}
+
+export async function startSession(userId: string) {
+  const token = randomBytes(32).toString("hex");
+  const expiresAt = new Date(Date.now() + sessionDuration);
+  const jar = await cookies();
+  const previous = jar.get(cookieName)?.value;
+  await database().$transaction([
+    database().session.deleteMany({
+      where: { OR: [{ expiresAt: { lte: new Date() } }, ...(previous ? [{ tokenHash: digest(previous) }] : [])] },
+    }),
+    database().session.create({ data: { tokenHash: digest(token), userId, expiresAt } }),
+  ]);
+  jar.set(cookieName, token, {
+    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", expires: expiresAt,
+  });
+}
+
+export async function endSession() {
+  const jar = await cookies();
+  const token = jar.get(cookieName)?.value;
+  if (token) await database().session.deleteMany({ where: { tokenHash: digest(token) } });
+  jar.delete(cookieName);
+}

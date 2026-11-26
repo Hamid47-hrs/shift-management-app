@@ -1,5 +1,117 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: Tahoma, Arial, sans-serif;
+  --font-sans: "Vazirmatn Variable", Tahoma, Arial, sans-serif;
+}
+
+:root {
+  --ink: #172d30;
+  --muted: #526b6e;
+  --line: #dce5e3;
+  --teal: #10635c;
+  background: #f4f7f6;
+  color: var(--ink);
+}
+
+:focus-visible { outline: 3px solid #138575; outline-offset: 3px; }
+button { cursor: pointer; }
+button:disabled { cursor: wait; opacity: .75; }
+.frame { width: min(1512px, 100%); margin-inline: auto; padding-inline: clamp(16px, 4vw, 64px); }
+.skip-link { position: absolute; top: -5rem; z-index: 10; padding: .6rem; background: white; color: var(--ink); }
+.skip-link:focus { top: .3rem; }
+.topbar { background: #123e40; color: white; }
+.topbar-inner, .brand, .profile, .topbar nav a, .page-heading, .today, .metric, .panel-heading,
+.nurse-identity, .legend-items, .legend-item, .legend-note, .primary-button, .empty-month { display: flex; align-items: center; }
+.topbar-inner { min-height: 74px; gap: clamp(20px, 4vw, 60px); }
+.brand { gap: 11px; font-size: 20px; font-weight: 750; letter-spacing: -.04em; white-space: nowrap; }
+.brand-mark, .profile-icon, .metric-icon, .panel-icon, .initial, .exit { display: inline-grid; place-items: center; flex-shrink: 0; }
+.brand-mark { width: 38px; height: 38px; border-radius: 12px; background: #b6ebd9; color: #124b42; }
+.topbar nav { align-self: stretch; display: flex; }
+.topbar nav a { border-bottom: 3px solid #94d7bf; padding: 3px 8px 0; gap: 8px; font-size: 14px; font-weight: 550; }
+.profile { margin-inline-start: auto; gap: 10px; }
+.profile strong, .profile small { display: block; }
+.profile strong { font-size: 14px; }
+.profile small { font-size: 12px; color: #b6d7cf; }
+.profile-icon { width: 34px; height: 34px; border-radius: 50%; background: #295554; color: #d5f1e7; }
+.exit { margin-inline-start: 7px; width: 42px; height: 42px; color: #d5e9e4; border-radius: 8px; }
+.exit:hover { background: #295554; }
+.workspace { padding-block: clamp(26px, 4vw, 54px) 40px; }
+.page-heading { justify-content: space-between; flex-wrap: wrap; gap: 14px; }
+.page-heading h1 { font-size: clamp(25px, 2.5vw, 35px); line-height: 1.55; font-weight: 770; letter-spacing: -.045em; }
+.today { gap: 7px; color: var(--muted); font-size: 14px; }
+.metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-block: 22px 25px; }
+.metric, .schedule-panel, .signin-card { border: 1px solid var(--line); border-radius: 14px; background: white; }
+.metric { padding: 17px 21px; gap: 14px; }
+.metric-icon { width: 45px; height: 45px; border-radius: 12px; }
+.mint, .panel-icon { background: #e1f2eb; color: #196b57; }
+.sky { background: #e9f1fa; color: #37658d; }
+.violet { background: #f1ecf7; color: #725092; }
+.metric dt, .panel-heading p { font-size: 13px; color: var(--muted); }
+.metric dd { font-size: 26px; line-height: 1.35; font-weight: 680; }
+.schedule-panel { overflow: hidden; box-shadow: 0 3px 14px #1a444408; }
+.panel-heading { padding: 20px 24px; gap: 12px; }
+.panel-icon { width: 43px; height: 43px; border-radius: 12px; }
+.panel-heading h2 { font-size: 23px; font-weight: 720; }
+.roster-scroll { position: relative; overflow-x: auto; scrollbar-color: #91b0a7 #eff4f1; border-block: 1px solid var(--line); }
+.roster-scroll:focus-visible { outline-offset: -3px; }
+.roster-table { border-collapse: separate; border-spacing: 0; width: 100%; text-align: center; font-size: 14px; }
+.roster-table th, .roster-table td { min-width: 64px; border-inline-end: 1px solid #e4ebe8; }
+.roster-table th:not(.nurse-cell), .roster-table td { padding-inline: 5px; }
+.roster-table thead th { height: 69px; background: #f3f7f5; }
+.roster-table tbody td, .roster-table tbody th { height: 70px; border-top: 1px solid var(--line); }
+.roster-table .nurse-cell { position: sticky; inset-inline-start: 0; z-index: 1; min-width: 203px; text-align: start; padding-inline: 18px; border-inline-end: 1px solid #b9cdc5; }
+.roster-table thead .nurse-cell { font-size: 13px; font-weight: 640; color: #48635a; }
+.roster-table tbody .nurse-cell { background: white; }
+.roster-table [data-friday] { background: #f6f8f7; }
+.roster-table [data-today] { background: #eef7f2; }
+.roster-table thead [data-today] { background: #d8eee2; color: #155540; box-shadow: inset 0 -3px #27805f; }
+.day-label, .nurse-name, .employee-number { display: block; }
+.weekday { display: block; color: var(--muted); font-size: 11px; font-weight: 500; }
+.day-number { font-size: 17px; font-weight: 680; }
+.nurse-identity { gap: 10px; }
+.initial { width: 32px; height: 32px; background: #e5f0eb; color: #34634e; border-radius: 10px; font-size: 16px; }
+.nurse-name { font-size: 14px; font-weight: 640; }
+.employee-number, .inactive { color: var(--muted); font-size: 11px; font-weight: 450; }
+.shift-badge { display: inline-flex; align-items: center; justify-content: center; width: 31px; height: 30px; border-radius: 7px; font: 650 14px/1 var(--font-sans); border: 1px solid transparent; }
+.shift-day { color: #246043; background: #d3eedc; }
+.shift-evening { color: #704d07; background: #fbe7a7; }
+.shift-night { color: #963b43; background: #f8d5d6; }
+.shift-off { color: #425652; background: white; border-color: #b9c7c2; }
+.shift-leave { color: #40504c; background: #e2e7e5; }
+.legend { padding: 18px 23px; }
+.legend-items { gap: 12px 22px; flex-wrap: wrap; font-size: 13px; }
+.legend-item, .legend-note, .empty-month { gap: 7px; }
+.legend-item .shift-badge { width: 25px; height: 24px; }
+.legend-note { color: var(--muted); font-size: 12px; margin-top: 13px; }
+.empty-month { background: #f1f6f3; padding: 12px 23px; color: var(--muted); font-size: 13px; }
+.empty-view, .status-page { display: grid; justify-items: center; align-content: center; gap: 12px; text-align: center; color: var(--muted); }
+.empty-view { min-height: 17rem; border-block: 1px solid var(--line); }
+.status-page { min-height: 80dvh; padding: 20px; }
+.empty-view h3, .status-page h1 { font-size: 19px; font-weight: 650; color: var(--ink); }
+.signin-layout { min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: linear-gradient(155deg, #e4f1e9, #f5f7f5 58%); }
+.signin-card { width: min(100%, 415px); padding: clamp(23px, 4vw, 38px); box-shadow: 0 15px 55px #244b3e0c; }
+.signin-card .brand { font-size: 17px; color: var(--teal); margin-bottom: 30px; }
+.signin-card h1 { font-size: 26px; font-weight: 740; }
+.signin-card p { margin-top: 5px; font-size: 14px; color: var(--muted); }
+.signin-form { display: grid; margin-top: 22px; gap: 7px; }
+.signin-form label { color: #354e48; font-size: 14px; font-weight: 600; }
+.signin-form input { border: 1px solid #abc3b9; border-radius: 8px; min-height: 44px; padding-inline: 11px; margin-bottom: 8px; }
+.primary-button { gap: 12px; justify-content: center; min-height: 44px; padding: 8px 18px; background: var(--teal); color: white; border-radius: 8px; font-weight: 620; }
+.primary-button:hover { background: #104e48; }
+.signin-card .form-error { font-size: 13px; color: #97363c; }
+@media (max-width: 700px) {
+  .topbar-inner { min-height: 64px; gap: 8px; }
+  .topbar nav, .profile-icon { display: none; }
+  .brand { font-size: 16px; gap: 7px; }
+  .brand-mark { width: 31px; height: 31px; border-radius: 9px; }
+  .profile { gap: 3px; }
+  .metrics { gap: 7px; margin-block: 18px; }
+  .metric { padding: 12px 10px; gap: 8px; flex-direction: column; align-items: flex-start; }
+  .metric-icon { width: 30px; height: 30px; border-radius: 8px; }
+  .metric-icon svg { width: 17px; }
+  .metric dt { font-size: 12px; }
+  .metric dd { font-size: 20px; }
+  .panel-heading, .legend { padding: 16px; }
+  .roster-table .nurse-cell { min-width: 134px; padding-inline: 9px; }
+  .nurse-identity .initial { display: none; }
 }

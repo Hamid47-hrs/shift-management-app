@@ -25,20 +25,21 @@ tests/                     Unit and PostgreSQL integration tests
 
 The `@/` import alias resolves within `src`. Prisma generates client code under `src/generated/prisma`. Migration SQL is tracked in `prisma/migrations`, and the client is generated from the schema during checks and builds.
 
-The schedule page will check the session and role before loading rows and assignments through the schedule service. The client will filter the returned nurse roster for live name search. Assignment forms will submit to Server Actions, which will check the session and role again, validate input with Zod, and pass typed data to the schedule service. Prisma access will stay in server-side modules.
+The schedule page and schedule service check the current session and role before loading the roster. A server-side Prisma query selects nurse identities and assignments for the displayed month. The client will filter the returned roster for live name search. Assignment forms will submit to Server Actions that check authorization and validate input with Zod.
 
 ## Data model
 
 | Model | Fields and constraints |
 | --- | --- |
 | `User` | `id`, `fullName`, unique `username`, `passwordHash`, `role`, `createdAt`, `updatedAt`. A user can have one nurse profile. |
+| `Session` | SHA-256 `tokenHash` primary key, foreign key `userId`, and indexed `expiresAt`. Deleting a user cascades to their sessions. |
 | `Nurse` | `id`, unique foreign key `userId`, unique `employeeNumber`, `isActive`, `createdAt`, `updatedAt`. A nurse can have many assignments. |
 | `ShiftSchedule` | `id`, Jalali `year`, Jalali `month`, `createdAt`, `updatedAt`. The pair `(year, month)` is unique. |
 | `ShiftAssignment` | `id`, foreign keys `scheduleId` and `nurseId`, `date`, `shiftType`, `revision`, `createdAt`, `updatedAt`. Each `(nurseId, date)` is unique across schedules. Index `(scheduleId, date)` supports monthly retrieval. |
 
 Prisma enums define the roles `ADMIN`, `HEAD_NURSE`, and `NURSE`, and the shift types `DAY`, `EVENING`, `NIGHT`, `OFF`, and `LEAVE`. Assignment dates use PostgreSQL `DATE` with Gregorian calendar values. Audit timestamps use `timestamptz` and represent UTC instants. The initial SQL migration restricts schedule months to `1`–`12`, enforces nonnegative assignment revisions, and prevents deletion of records referenced by assignments. Future leave and shift-change request models can reference users, nurses, and assignments through foreign keys.
 
-Username-based sign-in will use password hashes and database-backed sessions. The development seed hashes the supplied Head Nurse password with scrypt. It uses a transaction and skips conflicting inserts to preserve existing accounts and assignments.
+Username-based sign-in validates credentials on the server and verifies the seeded scrypt hash. The browser receives a random 256-bit token in an HttpOnly, SameSite=Lax cookie with Secure enabled in production. PostgreSQL stores its digest and a 12-hour expiry. Protected reads check expiry and the user’s current database role. Signing out deletes the session. The development seed uses a transaction and skips conflicting inserts to preserve existing accounts and assignments.
 
 ## Calendar and schedule behavior
 

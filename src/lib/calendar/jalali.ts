@@ -1,4 +1,4 @@
-import { toGregorian, toJalaali } from "jalaali-js";
+import { jalaaliMonthLength, toGregorian, toJalaali } from "jalaali-js";
 import { appConfig } from "../config/app";
 
 const tehranGregorianDate = new Intl.DateTimeFormat("en-CA", {
@@ -10,13 +10,29 @@ const tehranGregorianDate = new Intl.DateTimeFormat("en-CA", {
   day: "numeric",
 });
 
-export function currentJalaliMonth(now = new Date()) {
+export function tehranJalaliDate(now = new Date()) {
   const parts = new Map(tehranGregorianDate.formatToParts(now).map(({ type, value }) => [type, value]));
-  const date = toJalaali(Number(parts.get("year")), Number(parts.get("month")), Number(parts.get("day")));
+  return toJalaali(Number(parts.get("year")), Number(parts.get("month")), Number(parts.get("day")));
+}
+
+export function currentJalaliMonth(now = new Date()) {
+  const date = tehranJalaliDate(now);
   return { year: date.jy, month: date.jm };
 }
 
 export function jalaliDayToDatabaseDate(year: number, month: number, day: number) {
   const { gy, gm, gd } = toGregorian(year, month, day);
   return new Date(Date.UTC(gy, gm - 1, gd));
+}
+
+export const persianNumber = new Intl.NumberFormat("fa-IR", { useGrouping: false });
+const weekdayFormat = new Intl.DateTimeFormat("fa-IR", { weekday: "long", timeZone: "UTC" });
+const monthFormat = new Intl.DateTimeFormat("fa-IR", { month: "long", timeZone: "UTC", calendar: "persian" });
+
+export function monthCalendar(year: number, month: number) {
+  const days = Array.from({ length: jalaaliMonthLength(year, month) }, (_, i) => {
+    const date = jalaliDayToDatabaseDate(year, month, i + 1);
+    return { number: i + 1, key: date.toISOString().slice(0, 10), weekday: weekdayFormat.format(date), friday: date.getUTCDay() === 5 };
+  });
+  return { label: monthFormat.format(jalaliDayToDatabaseDate(year, month, 1)) + " " + persianNumber.format(year), days };
 }
