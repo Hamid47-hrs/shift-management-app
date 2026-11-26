@@ -10,6 +10,8 @@ Use the arrows beside the month heading to move between schedules. A URL such as
 
 Type part of a nurse’s name to filter the table immediately. Search recognizes common Persian and Arabic letter variants, diacritics, and spacing. The summary counts describe the full selected month. Clearing the field restores the full roster.
 
+Use **تعریف شیفت جدید** or select an active nurse’s empty cell to create an assignment. Select an existing shift to edit its type, nurse, or Jalali date. Moving a shift shows the source and destination for confirmation. Deleting a shift also requires confirmation and leaves the cell unassigned. If another editor has changed the assignment, close the form and reopen the updated cell.
+
 ## Docker Compose
 
 1. Copy `.env.example` to `.env`. Set `POSTGRES_PASSWORD` and use the same PostgreSQL credentials in `DATABASE_URL` and `DOCKER_DATABASE_URL`. URL-encode special characters in the URLs. The host URL connects to `127.0.0.1:5433`. The container URL connects to `db:5432`.
@@ -61,6 +63,8 @@ npm run start
 ```
 
 `npm run typecheck` generates Next.js route types before running TypeScript. `npm run start` serves the production build on port `3001`. Stop the development server before starting the production server.
+
+Run `npm run test:integration` with `TEST_DATABASE_URL` set to a dedicated PostgreSQL test database. First apply the project migrations to that database with `DATABASE_URL` set to the same test connection and `npm run db:migrate:deploy`. Generate the client with `npm run db:generate`. These tests create temporary users, nurses, and assignments and exercise concurrent writes and conflict handling.
 
 ## PostgreSQL setup
 

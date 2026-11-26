@@ -25,7 +25,7 @@ tests/                     Unit and PostgreSQL integration tests
 
 The `@/` import alias resolves within `src`. Prisma generates client code under `src/generated/prisma`. Migration SQL is tracked in `prisma/migrations`, and the client is generated from the schema during checks and builds.
 
-The schedule page validates the Jalali `year` and `month` query parameters with Zod. The page and schedule service check the current session and role before loading the roster. A server-side Prisma query selects nurse identities and assignments for the displayed month. The client filters the loaded rows by name as the user types. Month totals are computed from the complete roster. Assignment forms will submit to Server Actions that check authorization and validate input with Zod.
+The schedule page validates the Jalali `year` and `month` query parameters with Zod. The page and schedule service check the current session and role before loading the roster. A server-side Prisma query selects nurse identities and assignments for the displayed month. The client filters the loaded rows by name as the user types. Month totals are computed from the complete roster. Assignment forms submit to a Server Action that checks the current database role, validates the command with Zod, and revalidates the dashboard after a write or conflict.
 
 ## Data model
 
@@ -47,6 +47,7 @@ Username-based sign-in validates credentials on the server and verifies the seed
 - The grid shows every day of the selected month, with Persian weekday and date headers. The nurse column stays visible during horizontal scrolling. Live search matches names case-insensitively where applicable and normalizes common Persian and Arabic character variants.
 - All nurses appear in the grid, including inactive nurses whose schedules may need to be reviewed. New assignments and moves to another nurse require an active destination nurse. Existing assignments remain editable.
 - The first assignment creates its monthly schedule in the same transaction. The service derives the schedule month from the assignment date. A reassignment across months updates the date and schedule together. Duplicate destinations produce a conflict, and revision checks detect stale edits and deletions.
+- New and reassigned shifts take a shared lock on the destination nurse while verifying active status. Each update checks the submitted revision in its write predicate and increments it atomically. Deletion also checks the revision.
 - Deletion requires explicit confirmation. Validation and conflict messages appear in Persian. The grid has loading, empty, and error states.
 
 | Shift | Symbol | Background |

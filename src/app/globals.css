@@ -109,6 +109,27 @@ button:disabled { cursor: wait; opacity: .75; }
 .primary-button { gap: 12px; justify-content: center; min-height: 44px; padding: 8px 18px; background: var(--teal); color: white; border-radius: 8px; font-weight: 620; }
 .primary-button:hover { background: #104e48; }
 .signin-card .form-error { font-size: 13px; color: #97363c; }
+.cell-action { display: inline-grid; place-items: center; width: 100%; min-width: 36px; min-height: 42px; border-radius: 8px; }
+.cell-action:hover { background: #17634e0d; box-shadow: inset 0 0 0 1px #acc9bc; }
+.assignment-dialog { position: fixed; inset: 0; margin: auto; max-height: 92dvh; width: min(420px, calc(100% - 32px)); padding: 23px; border: 1px solid var(--line); border-radius: 14px; color: var(--ink); background: white; box-shadow: 0 12px 50px #122c2c29; }
+.assignment-dialog::backdrop { background: #112a2e70; }
+.assignment-dialog header, .assignment-dialog footer { display: flex; align-items: center; gap: 8px; }
+.assignment-dialog header { justify-content: space-between; margin-bottom: 18px; }
+.assignment-dialog h2 { font-size: 21px; font-weight: 700; }
+.assignment-fields, .assignment-fields .form-field { display: grid; gap: 6px; }
+.assignment-fields { gap: 16px; }
+.assignment-fields label, .assignment-date legend { font-size: 14px; font-weight: 550; }
+.assignment-date { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 8px; }
+.assignment-date legend { margin-bottom: 7px; }
+.assignment-fields input, .assignment-fields select { width: 100%; min-width: 0; height: 42px; padding-inline: 8px; border: 1px solid #adc4b9; border-radius: 7px; background: white; }
+.assignment-dialog footer { margin-top: 22px; flex-wrap: wrap; }
+.secondary-button, .delete-link, .icon-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; padding-inline: 10px; border-radius: 7px; }
+.secondary-button { border: 1px solid var(--line); }
+.delete-link { color: #95353c; margin-inline-start: auto; }
+.danger, .danger:hover { background: #963b43; }
+.confirmation { line-height: 1.9; }
+.assignment-error { color: #912d38; margin-top: 12px; }
+.assignment-notice { background: #edf6ef; color: #275d44; padding: 10px 24px; }
 @media (max-width: 700px) {
   .topbar-inner { min-height: 64px; gap: 8px; }
   .topbar nav, .profile-icon { display: none; }

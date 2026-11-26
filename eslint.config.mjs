@@ -9,5 +9,5 @@ export default defineConfig([
   tseslint.configs.recommended,
   nextPlugin.configs["core-web-vitals"],
   reactHooks.configs.flat.recommended,
-  globalIgnores([".next/**", "out/**", "coverage/**", "next-env.d.ts", "src/generated/prisma/**"]),
+  globalIgnores([".kilo/worktrees/**", ".next/**", "out/**", "coverage/**", "next-env.d.ts", "src/generated/prisma/**"]),
 ]);

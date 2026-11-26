@@ -1,11 +1,13 @@
 import { UsersRound } from "lucide-react";
 import { monthCalendar, persianNumber } from "@/lib/calendar/jalali";
 import type { Roster } from "@/server/schedule/month";
-import { ShiftBadge } from "./shift-types";
+import { ShiftBadge, shiftStyles } from "./shift-types";
+import type { AssignmentDraft } from "./assignment-dialog";
 
-type Props = { roster: Roster; calendar: ReturnType<typeof monthCalendar>; todayKey: string };
+export type RosterProps = { roster: Roster; calendar: ReturnType<typeof monthCalendar>; todayKey: string };
+type Props = RosterProps & { onEdit: (draft: AssignmentDraft) => void };
 
-export function RosterTable({ roster, calendar, todayKey }: Props) {
+export function RosterTable({ roster, calendar, todayKey, onEdit }: Props) {
   if (!roster.length) return (
     <div className="empty-view"><UsersRound size={28} aria-hidden /><h3>هنوز پرستاری ثبت نشده است</h3></div>
   );
@@ -40,7 +42,11 @@ export function RosterTable({ roster, calendar, todayKey }: Props) {
                 {calendar.days.map((day) => {
                   const shift = nurse.shifts[day.key];
                   return <td key={day.key} data-today={day.key === todayKey || undefined} data-friday={day.friday || undefined}>
-                    {shift ? <ShiftBadge type={shift} /> : <span className="sr-only">ثبت نشده</span>}
+                    {shift || nurse.isActive ? <button type="button" className="cell-action"
+                      aria-label={`${shift ? "ویرایش شیفت " + shiftStyles[shift.shiftType].label : "تعریف شیفت"}، ${nurse.name}، ${persianNumber.format(day.number)} ${calendar.label}`}
+                      onClick={() => onEdit({ nurseId: nurse.id, date: { year: calendar.year, month: calendar.month, day: day.number }, shift })}>
+                      {shift ? <ShiftBadge type={shift.shiftType} /> : <span className="sr-only">ثبت نشده</span>}
+                    </button> : <span className="sr-only">ثبت نشده</span>}
                   </td>;
                 })}
               </tr>

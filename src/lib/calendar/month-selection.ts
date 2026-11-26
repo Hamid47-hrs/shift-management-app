@@ -1,7 +1,7 @@
 import { MAX_JALAALI_YEAR, MIN_JALAALI_YEAR } from "jalaali-js";
 import { z } from "zod";
 
-const queryInteger = z.string().max(5).transform((text) => text
+export const queryInteger = z.string().max(5).transform((text) => text
   .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
   .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660)))
   .pipe(z.string().regex(/^-?\d+$/)).transform(Number);

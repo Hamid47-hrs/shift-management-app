@@ -36,6 +36,12 @@ Added previous and next month links, server-validated Jalali month URLs, and liv
 
 All nine unit tests, lint, type checking, and the production build passed. Chrome checks against isolated PostgreSQL data covered year boundaries, browser history, invalid links, keyboard navigation, mobile layout, search, and empty states. Browsing an unrecorded month and filtering the roster preserved all stored schedules and assignments.
 
+## Phase 7 assignment management
+
+Head Nurses and Admins can create an assignment from the toolbar or an empty cell, edit its type, move it to another nurse or date, and confirm deletion. The Jalali date picker adjusts the available days to the month and year. The Server Action rechecks access for each write, and a database transaction keeps the schedule and assignment consistent across moves.
+
+All eleven unit tests, the PostgreSQL integration test, lint, type checking, and the production build passed. Chrome checks against an isolated database covered duplicate feedback, persistence after reload, stale deletion, a move across Nowruz, cancellation, deletion, and permission changes while editing. Lint excludes a nested tool-managed worktree from the project checks.
+
 ## Delivery phases
 
 | Phase | Deliverable | Exit checks |
