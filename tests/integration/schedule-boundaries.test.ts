@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+import test, { after, type TestContext } from "node:test";
+import { changeAssignment } from "../../src/app/assignment-actions";
+import { startSession, endSession } from "../../src/server/auth/session";
+import { readMonthlyRoster } from "../../src/server/schedule/month";
+import { database } from "../../src/server/db/connection";
+import { databaseUrlSchema } from "../../src/lib/config/database";
+import { jalaliDayToDatabaseDate } from "../../src/lib/calendar/jalali";
+import { withRequest } from "./support/request";
+
+// This test file runs in its own Node process. Direct the application's
+// lazy Prisma client at the same dedicated database as the fixture setup.
+process.env.DATABASE_URL = databaseUrlSchema.parse(process.env.TEST_DATABASE_URL);
+const db = database();
+after(() => db.$disconnect());
+
+async function fixture(t: TestContext, year: number) {
+  assert.equal(await db.shiftSchedule.count({ where: { year } }), 0, `Test year ${year} must be unused.`);
+
+  const suffix = randomUUID();
+  const username = (name: string) => `phase8-${name}-${suffix}`;
+  const names = ["manager", "active", "inactive"].map(username);
+  const owned = { user: { username: { in: names } } };
+  t.after(async () => {
+    await db.$transaction([
+      db.shiftAssignment.deleteMany({ where: { nurse: owned } }),
+      db.nurse.deleteMany({ where: owned }),
+      db.user.deleteMany({ where: { username: { in: names } } }),
+      db.shiftSchedule.deleteMany({ where: { year, assignments: { none: {} } } }),
+    ]);
+  });
+
+  const manager = await db.user.create({ data: {
+    username: names[0], fullName: "Test manager", role: "HEAD_NURSE", passwordHash: "disabled",
+  } });
+  async function nurse(name: string, isActive: boolean) {
+    return db.nurse.create({ data: {
+      employeeNumber: username(name), isActive,
+      user: { create: { username: username(name), fullName: name, role: "NURSE", passwordHash: "disabled" } },
+    } });
+  }
+  const active = await nurse("active", true);
+  const inactive = await nurse("inactive", false);
+  const create = {
+    kind: "create", nurseId: active.id, date: { year: String(year), month: "1", day: "1" }, shiftType: "OFF",
+  };
+  return { year, manager, active, inactive, create };
+}
+
+test("protected monthly retrieval includes inactive and unassigned nurses and isolates Jalali periods", async (t) => {
+  const { year, manager, active, inactive, create } = await fixture(t, 1502);
+  await withRequest(async () => {
+    await startSession(manager.id);
+    assert.deepEqual(await changeAssignment(create), { ok: true });
+    assert.deepEqual(await changeAssignment({ ...create, date: { ...create.date, month: "2" }, shiftType: "NIGHT" }), { ok: true });
+
+    const firstDate = jalaliDayToDatabaseDate(year, 1, 1);
+    const off = await db.shiftAssignment.findUniqueOrThrow({ where: { nurseId_date: { nurseId: active.id, date: firstDate } } });
+    const rows = await readMonthlyRoster(year, 1);
+    assert.deepEqual(rows.find((row) => row.id === active.id)?.shifts, {
+      [firstDate.toISOString().slice(0, 10)]: { id: off.id, revision: 0, shiftType: "OFF" },
+    });
+    const inactiveRow = rows.find((row) => row.id === inactive.id);
+    assert.equal(inactiveRow?.isActive, false);
+    assert.deepEqual(inactiveRow.shifts, {});
+    const nextMonth = await readMonthlyRoster(year, 2);
+    assert.deepEqual(Object.values(nextMonth.find((row) => row.id === active.id)!.shifts).map((shift) => shift?.shiftType), ["NIGHT"]);
+
+    const empty = await readMonthlyRoster(year, 3);
+    assert.ok(empty.some((row) => row.id === active.id));
+    assert.ok(empty.every((row) => Object.keys(row.shifts).length === 0));
+    assert.equal(await db.shiftSchedule.count({ where: { year, month: 3 } }), 0);
+  });
+});
+
+test("direct schedule reads and actions enforce current role and session lifetime", async (t) => {
+  const { year, manager, active, create } = await fixture(t, 1503);
+  await withRequest(async ({ cookies, invalidatedPaths }) => {
+    await startSession(manager.id);
+    assert.deepEqual(await changeAssignment(create), { ok: true });
+    const original = await db.shiftAssignment.findFirstOrThrow({ where: { nurseId: active.id } });
+    const update = { ...create, kind: "update", id: original.id, revision: 0, shiftType: "DAY" };
+    const remove = { kind: "delete", id: original.id, revision: 0 };
+    const newShift = { ...create, date: { ...create.date, month: "2" } };
+    const denied = { ok: false, message: "برای مدیریت شیفت‌ها باید با حساب مجاز وارد شوید." };
+
+    async function assertDenied() {
+      const refreshes = invalidatedPaths.length;
+      await assert.rejects(readMonthlyRoster(year, 1), { message: "NEXT_REDIRECT" });
+      for (const command of [newShift, update, remove]) {
+        assert.deepEqual(await changeAssignment(command), denied);
+      }
+      assert.equal(invalidatedPaths.length, refreshes);
+      assert.deepEqual(await db.shiftAssignment.findUnique({ where: { id: original.id } }), original);
+      assert.equal(await db.shiftSchedule.count({ where: { year, month: 2 } }), 0);
+    }
+
+    // Change the role while the issued session remains in the browser.
+    await db.user.update({ where: { id: manager.id }, data: { role: "NURSE" } });
+    await assertDenied();
+    await db.user.update({ where: { id: manager.id }, data: { role: "ADMIN" } });
+    const token = cookies.get("shift_session")!.value;
+    const tokenHash = createHash("sha256").update(token).digest("hex");
+    await db.session.update({ where: { tokenHash }, data: { expiresAt: new Date(0) } });
+    await assertDenied();
+
+    await startSession(manager.id);
+    const freshToken = cookies.get("shift_session")!.value;
+    await endSession();
+    assert.equal(await db.session.count({ where: { userId: manager.id } }), 0);
+    await assertDenied(); // No session cookie.
+    cookies.set("shift_session", { value: freshToken });
+    await assertDenied(); // A revoked token presented again.
+
+    await startSession(manager.id);
+    assert.deepEqual(await changeAssignment({ ...update, date: { ...create.date, month: "13" } }), {
+      ok: false, message: "پرستار، تاریخ شمسی و نوع شیفت را بررسی کنید.",
+    });
+    assert.deepEqual(await changeAssignment(update), { ok: true });
+    const rows = await readMonthlyRoster(year, 1);
+    const shifts = rows.find((row) => row.id === active.id)!.shifts;
+    assert.deepEqual(Object.values(shifts), [{ id: original.id, revision: 1, shiftType: "DAY" }]);
+    assert.deepEqual(await changeAssignment({ ...remove, revision: 1 }), { ok: true });
+  });
+});
+
+test("a PostgreSQL write failure rolls back the destination schedule and returns a safe action result", async (t) => {
+  const { year, manager, active, create } = await fixture(t, 1504);
+  await withRequest(async ({ invalidatedPaths }) => {
+    await startSession(manager.id);
+    assert.deepEqual(await changeAssignment(create), { ok: true });
+    const existing = await db.shiftAssignment.findFirstOrThrow({ where: { nurseId: active.id } });
+    // The next revision increment raises a PostgreSQL integer overflow after
+    // the destination schedule has been inserted in the same transaction.
+    const original = await db.shiftAssignment.update({
+      where: { id: existing.id }, data: { revision: 2147483647 },
+    });
+    const move = { ...create, kind: "update", id: original.id, revision: original.revision, date: { ...create.date, month: "2" } };
+    const result = await changeAssignment(move);
+    assert.deepEqual(result, { ok: false, message: "ثبت تغییرات ممکن نشد. دوباره تلاش کنید." });
+    assert.deepEqual(invalidatedPaths, ["/"]);
+    assert.deepEqual(await db.shiftAssignment.findUnique({ where: { id: original.id } }), original);
+    assert.equal(await db.shiftSchedule.count({ where: { year, month: 2 } }), 0);
+
+    await db.shiftAssignment.update({ where: { id: original.id }, data: { revision: 0 } });
+    assert.deepEqual(await changeAssignment({ ...move, revision: 0 }), { ok: true });
+    assert.deepEqual(invalidatedPaths, ["/", "/"]);
+    assert.equal(await db.shiftAssignment.count({ where: { nurseId: active.id, schedule: { year, month: 2 } } }), 1);
+  });
+});

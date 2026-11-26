@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["../../src/*"],
+      "server-only": ["./support/request.ts"],
+      "next/headers": ["./support/request.ts"],
+      "next/cache": ["./support/request.ts"]
+    }
+  }
+}

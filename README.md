@@ -64,7 +64,9 @@ npm run start
 
 `npm run typecheck` generates Next.js route types before running TypeScript. `npm run start` serves the production build on port `3001`. Stop the development server before starting the production server.
 
-Run `npm run test:integration` with `TEST_DATABASE_URL` set to a dedicated PostgreSQL test database. First apply the project migrations to that database with `DATABASE_URL` set to the same test connection and `npm run db:migrate:deploy`. Generate the client with `npm run db:generate`. These tests create temporary users, nurses, and assignments and exercise concurrent writes and conflict handling.
+Run `npm run test:integration` with `TEST_DATABASE_URL` set to a dedicated PostgreSQL test database. First apply the project migrations to that database with `DATABASE_URL` set to the same test connection and `npm run db:migrate:deploy`. Generate the client with `npm run db:generate`. The suite creates and cleans up its own users, sessions, nurses, schedules, and assignments.
+
+The integration tests cover monthly roster retrieval, concurrent assignment creation, edits and moves, rollback after a failed write, and direct calls to the assignment Server Action. A test cookie jar and cache invalidation recorder supply the Next.js request context. Sessions, roles, and schedule data are read from PostgreSQL.
 
 ## PostgreSQL setup
 

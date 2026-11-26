@@ -42,6 +42,12 @@ Head Nurses and Admins can create an assignment from the toolbar or an empty cel
 
 All eleven unit tests, the PostgreSQL integration test, lint, type checking, and the production build passed. Chrome checks against an isolated database covered duplicate feedback, persistence after reload, stale deletion, a move across Nowruz, cancellation, deletion, and permission changes while editing. Lint excludes a nested tool-managed worktree from the project checks.
 
+## Phase 8 tests and reliability
+
+Added regression tests for protected monthly retrieval, direct assignment Server Action calls, and rollback when PostgreSQL rejects a cross-month write. The tests cover inactive and unassigned nurses, explicit days off, month isolation, all three roles, and missing, expired, and revoked sessions.
+
+All eleven unit tests and four PostgreSQL integration tests passed. Two consecutive integration runs left zero fixture rows. Chrome verified that the production dashboard recovered from sign-in, roster-read, and assignment-write failures and denied a write after the editor’s role changed. Prisma validation, lint, strict type checking, and the production build passed.
+
 ## Delivery phases
 
 | Phase | Deliverable | Exit checks |
