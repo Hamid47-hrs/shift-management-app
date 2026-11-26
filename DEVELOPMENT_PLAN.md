@@ -6,6 +6,12 @@ The workspace contained only `.git`. The repository was initialized on `master` 
 
 The user approved the architecture on November 26, 2026. [Project architecture](PROJECT_ARCHITECTURE.md)
 
+## Phase 2 setup
+
+The scaffold includes the App Router, shared application settings, Persian RTL document attributes, a Tailwind stylesheet, strict TypeScript, ESLint, and the npm lockfile. Next.js development and production scripts use port `3001`. The local startup and check commands are documented in the README. [README](README.md)
+
+Verification passed for `npm ci`, lint, type checking, and the production build. The production page returned HTTP 200 on port `3001` with Persian RTL markup and generated Tailwind CSS.
+
 ## Delivery phases
 
 | Phase | Deliverable | Exit checks |

@@ -4,7 +4,7 @@
 
 The first release provides a Persian, right-to-left Head Nurse dashboard for viewing and managing monthly nursing schedules. `HEAD_NURSE` and `ADMIN` accounts can use that dashboard. `NURSE` accounts are denied access to the dashboard and its schedule operations. Dedicated Admin and Nurse dashboards, leave requests, and shift-change requests belong to later releases.
 
-Next.js App Router renders the dashboard using strict TypeScript and Tailwind CSS. Prisma provides server-side access to PostgreSQL, and Zod validates request inputs and application configuration. The project uses npm with a committed lockfile. Stable compatible dependency versions will be pinned during setup.
+The scaffold uses Next.js 16 with App Router, React 19, strict TypeScript 6, Tailwind CSS 4 through PostCSS, and ESLint 10 with JavaScript, TypeScript, React Hooks, and Next.js Core Web Vitals rules. npm records the dependency tree in `package-lock.json`. Prisma will provide server-side access to PostgreSQL, and Zod will validate request inputs and application configuration.
 
 ## Repository layout
 
@@ -22,7 +22,9 @@ tests/                     Unit and PostgreSQL integration tests
 .github/workflows/         Continuous integration
 ```
 
-The schedule page checks the session and role before loading rows and assignments through the schedule service. The client filters the returned nurse roster for live name search. Assignment forms submit to Server Actions, which check the session and role again, validate input with Zod, and pass typed data to the schedule service. Prisma stays in server-side modules.
+The scaffold establishes `src/app` for routing and `src/lib/config` for shared application settings. The `@/` import alias resolves within `src`. The remaining directories will be added as their modules are implemented.
+
+The schedule page will check the session and role before loading rows and assignments through the schedule service. The client will filter the returned nurse roster for live name search. Assignment forms will submit to Server Actions, which will check the session and role again, validate input with Zod, and pass typed data to the schedule service. Prisma access will stay in server-side modules.
 
 ## Data model
 

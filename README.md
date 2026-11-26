@@ -4,11 +4,31 @@ Shift Management App is a hospital scheduling application for nursing staff. The
 
 ## Project status
 
-Phase 1 records the approved design and delivery plan. The workspace starts with an initialized Git repository. Next.js setup begins in Phase 2, PostgreSQL and seed data follow in Phase 3, and Docker Compose startup is verified in Phase 4.
+The Next.js scaffold serves a Persian RTL landing page. PostgreSQL and seed data follow in Phase 3, and Docker Compose startup is scheduled for Phase 4.
 
 ## Local environment
 
-The Phase 1 inspection found Node.js `24.18.1`, npm `11.16.0`, Git `2.45.2.windows.1`, Docker `29.6.2`, and Docker Compose `5.3.1`. The Windows host showed no listeners or port exclusions for the ports below.
+Use Node.js 24 and npm. The scaffold was set up with Node.js `24.18.1` and npm `11.16.0`.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open http://localhost:3001. Stop the development server with `Ctrl+C`.
+
+## Checks and production build
+
+```sh
+npm run lint
+npm run typecheck
+npm run build
+npm run start
+```
+
+`npm run typecheck` generates Next.js route types before running TypeScript. `npm run start` serves the production build on port `3001`. Stop the development server before starting the production server.
+
+## Planned Docker ports
 
 | Service | Host port | Container port |
 | --- | --- | --- |
