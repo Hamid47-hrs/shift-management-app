@@ -12,6 +12,12 @@ The scaffold includes the App Router, shared application settings, Persian RTL d
 
 Verification passed for `npm ci`, lint, type checking, and the production build. The production page returned HTTP 200 on port `3001` with Persian RTL markup and generated Tailwind CSS.
 
+## Phase 3 database
+
+Added Prisma 7, the PostgreSQL schema and initial migration, generated client configuration, and a repeatable development seed. An isolated PostgreSQL 17.12 container verified migration deployment, schema parity, duplicate prevention, date and timestamp types, foreign keys, and month and revision checks. Running the seed twice preserved a modified shift and the existing Head Nurse password hash. The temporary test container was removed.
+
+Prisma schema validation, lint, type checking, and the production build passed. A scoped Effect 3.22.5 override patched a transitive Prisma CLI dependency, and the npm audit passed. Docker Hub returned HTTP 403, so verification used the Docker Official Images copy at `public.ecr.aws/docker/library/postgres:17-alpine`.
+
 ## Delivery phases
 
 | Phase | Deliverable | Exit checks |

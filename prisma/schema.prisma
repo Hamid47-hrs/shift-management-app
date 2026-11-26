@@ -1,0 +1,71 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN
+  HEAD_NURSE
+  NURSE
+}
+
+enum ShiftType {
+  DAY
+  EVENING
+  NIGHT
+  OFF
+  LEAVE
+}
+
+model User {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  fullName     String
+  username     String   @unique
+  passwordHash String
+  role         UserRole
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  nurse        Nurse?
+}
+
+model Nurse {
+  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String            @unique @db.Uuid
+  employeeNumber String            @unique
+  isActive       Boolean           @default(true)
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
+  user           User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  assignments    ShiftAssignment[]
+}
+
+model ShiftSchedule {
+  id          String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  year        Int
+  month       Int
+  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
+  assignments ShiftAssignment[]
+
+  @@unique([year, month])
+}
+
+model ShiftAssignment {
+  id         String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  scheduleId String        @db.Uuid
+  nurseId    String        @db.Uuid
+  date       DateTime      @db.Date
+  shiftType  ShiftType
+  revision   Int           @default(0)
+  createdAt  DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime      @default(now()) @updatedAt @db.Timestamptz(3)
+  schedule   ShiftSchedule @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
+  nurse      Nurse         @relation(fields: [nurseId], references: [id], onDelete: Restrict)
+
+  @@unique([nurseId, date])
+  @@index([scheduleId, date])
+}

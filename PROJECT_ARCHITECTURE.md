@@ -4,7 +4,7 @@
 
 The first release provides a Persian, right-to-left Head Nurse dashboard for viewing and managing monthly nursing schedules. `HEAD_NURSE` and `ADMIN` accounts can use that dashboard. `NURSE` accounts are denied access to the dashboard and its schedule operations. Dedicated Admin and Nurse dashboards, leave requests, and shift-change requests belong to later releases.
 
-The scaffold uses Next.js 16 with App Router, React 19, strict TypeScript 6, Tailwind CSS 4 through PostCSS, and ESLint 10 with JavaScript, TypeScript, React Hooks, and Next.js Core Web Vitals rules. npm records the dependency tree in `package-lock.json`. Prisma will provide server-side access to PostgreSQL, and Zod will validate request inputs and application configuration.
+The scaffold uses Next.js 16 with App Router, React 19, strict TypeScript 6, Tailwind CSS 4 through PostCSS, and ESLint 10 with JavaScript, TypeScript, React Hooks, and Next.js Core Web Vitals rules. npm records the dependency tree in `package-lock.json`. Prisma 7 uses its PostgreSQL driver adapter for database access. Zod validates database and seed configuration.
 
 ## Repository layout
 
@@ -14,6 +14,7 @@ src/
   components/ui/           Shared form, dialog, and feedback components
   features/schedule/       Schedule grid, month controls, search, and forms
   server/auth/             Sign-in, sessions, and authorization
+  server/db/               Prisma client construction
   server/schedule/         Schedule rules and Prisma queries
   lib/calendar/            Jalali conversion, month arithmetic, and formatting
   lib/config/              Validated environment and application settings
@@ -22,7 +23,7 @@ tests/                     Unit and PostgreSQL integration tests
 .github/workflows/         Continuous integration
 ```
 
-The scaffold establishes `src/app` for routing and `src/lib/config` for shared application settings. The `@/` import alias resolves within `src`. The remaining directories will be added as their modules are implemented.
+The `@/` import alias resolves within `src`. Prisma generates client code under `src/generated/prisma`. Migration SQL is tracked in `prisma/migrations`, and the client is generated from the schema during checks and builds.
 
 The schedule page will check the session and role before loading rows and assignments through the schedule service. The client will filter the returned nurse roster for live name search. Assignment forms will submit to Server Actions, which will check the session and role again, validate input with Zod, and pass typed data to the schedule service. Prisma access will stay in server-side modules.
 
@@ -35,9 +36,9 @@ The schedule page will check the session and role before loading rows and assign
 | `ShiftSchedule` | `id`, Jalali `year`, Jalali `month`, `createdAt`, `updatedAt`. The pair `(year, month)` is unique. |
 | `ShiftAssignment` | `id`, foreign keys `scheduleId` and `nurseId`, `date`, `shiftType`, `revision`, `createdAt`, `updatedAt`. Each `(nurseId, date)` is unique across schedules. Index `(scheduleId, date)` supports monthly retrieval. |
 
-Prisma enums define the roles `ADMIN`, `HEAD_NURSE`, and `NURSE`, and the shift types `DAY`, `EVENING`, `NIGHT`, `OFF`, and `LEAVE`. Assignment dates use PostgreSQL `DATE` with Gregorian calendar values. Audit timestamps use `timestamptz` and represent UTC instants. Future leave and shift-change request models can reference users, nurses, and assignments through foreign keys.
+Prisma enums define the roles `ADMIN`, `HEAD_NURSE`, and `NURSE`, and the shift types `DAY`, `EVENING`, `NIGHT`, `OFF`, and `LEAVE`. Assignment dates use PostgreSQL `DATE` with Gregorian calendar values. Audit timestamps use `timestamptz` and represent UTC instants. The initial SQL migration restricts schedule months to `1`–`12`, enforces nonnegative assignment revisions, and prevents deletion of records referenced by assignments. Future leave and shift-change request models can reference users, nurses, and assignments through foreign keys.
 
-Username-based sign-in uses password hashes and database-backed sessions. Initial credentials are supplied outside version control through a development seed or a bootstrap command.
+Username-based sign-in will use password hashes and database-backed sessions. The development seed hashes the supplied Head Nurse password with scrypt. It uses a transaction and skips conflicting inserts to preserve existing accounts and assignments.
 
 ## Calendar and schedule behavior
 
