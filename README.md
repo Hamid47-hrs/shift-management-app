@@ -6,6 +6,8 @@ Shift Management App is a hospital scheduling application for nursing staff. The
 
 The Persian RTL dashboard at `/` opens on the current Jalali month in Tehran. Head Nurses and Admins sign in at `/sign-in`. Each row shows the nurse’s employee number and daily assignments. Empty cells indicate an unassigned date, and a white dash indicates an explicitly assigned day off.
 
+Nurse self-service, dedicated Admin and Nurse dashboards, and leave or shift-change requests are planned for later releases.
+
 Use the arrows beside the month heading to move between schedules. A URL such as `/?year=1403&month=12` opens Esfand 1403, including after sign-in. Invalid or incomplete month links return to the current month.
 
 Type part of a nurse’s name to filter the table immediately. Search recognizes common Persian and Arabic letter variants, diacritics, and spacing. The summary counts describe the full selected month. Clearing the field restores the full roster.
@@ -31,58 +33,81 @@ Use **تعریف شیفت جدید** or select an active nurse’s empty cell to
 
 The `shift-management-app` Compose project owns its network and PostgreSQL volume. Port `3000` is reserved for the other application. The default Node.js and PostgreSQL images come from Docker Official Images on public ECR. To use a different image source, set `NODE_IMAGE` or `POSTGRES_IMAGE` in `.env`.
 
-To load sample data, set `SEED_HEAD_NURSE_PASSWORD` in `.env` and run the seed from the migration image.
+For the first sign-in, set `SEED_HEAD_NURSE_PASSWORD` in `.env` to a development password of 12–128 characters and run the seed from the migration image.
 
 ```sh
 docker compose run --rm -e SEED_HEAD_NURSE_PASSWORD migrate npm run db:seed
 ```
 
+Sign in at http://127.0.0.1:3001/sign-in as `demo-head-nurse` with the password supplied on the first seed.
+
 Inspect startup logs with `docker compose logs db migrate app`. Stop the stack with `docker compose down`. The named PostgreSQL volume retains the data for the next startup. Keep `.env` outside version control.
 
 If the default Debian package mirror is unreachable while installing OpenSSL, build with `docker compose build --build-arg DEBIAN_MIRROR=<mirror-base-url>`, then run `docker compose up --wait`. The mirror must serve both the Debian and Debian security repositories.
 
-## Local environment
+## Local development
 
-Use Node.js 24 and npm. The scaffold was set up with Node.js `24.18.1` and npm `11.16.0`.
+Use Node.js 24, npm, and PostgreSQL 17. To run only PostgreSQL in Compose, configure `.env` as described above and run `docker compose up -d --wait db`. If the Compose app is already running, use `docker compose stop app` to free port `3001` for the host server. For an existing PostgreSQL installation, create a development database, copy `.env.example` to `.env`, and set `DATABASE_URL` to the host connection URL.
+
+Set `SEED_HEAD_NURSE_PASSWORD` in `.env` to a development password of 12–128 characters for the first sign-in. From the repository root, install dependencies, apply the committed migrations, seed the database, and start Next.js.
 
 ```sh
 npm ci
+npm run db:migrate:deploy
+npm run db:seed
 npm run dev
 ```
 
-Open http://localhost:3001. Stop the development server with `Ctrl+C`.
+Open http://localhost:3001 and sign in as `demo-head-nurse` with the password supplied on the first seed.
 
-## Checks and production build
+### Migrations, seeding, and sign-in
 
-```sh
-npm run lint
-npm test
-npm run typecheck
-npm run build
-npm run start
+After editing `prisma/schema.prisma`, run `npm run db:migrate -- --name <change_name>` against the development database and commit the generated SQL in `prisma/migrations/`. Run `npm run db:generate` to refresh the Prisma client. To apply committed migrations to another database, point `DATABASE_URL` at it and run `npm run db:migrate:deploy`. Compose runs this command in the `migrate` service during startup.
+
+The development seed creates the `demo-head-nurse` account, three nurses, and assignments for the current Jalali month in `Asia/Tehran`. Running it again inserts missing demo rows and preserves existing passwords, profiles, and assignments. The sample nurse accounts receive random passwords.
+
+The dashboard reads the live PostgreSQL roster. The sign-out control is in the top bar. Sessions expire after 12 hours, and signing out revokes the session immediately. Production uses a Secure cookie. Access the local Compose stack through its loopback address and use HTTPS on deployed hosts.
+
+## Continuous integration
+
+GitHub Actions runs the **CI** workflow on pushes and pull requests. The **Verify** job uses a Linux runner, Node.js 24, the committed npm lockfile, and a fresh PostgreSQL 17 service. Its database credentials belong to that job only. The workflow runs with read-only repository access and requires no repository secrets. Under **Actions → CI**, open a run and select **Verify** to see the output for each command. [Workflow file](.github/workflows/ci.yml)
+
+### Run the CI checks locally
+
+Create a dedicated PostgreSQL 17 test database. With the default Compose database user, run `docker compose exec db createdb -U shift_management shift_management_test` once. The integration suite creates and removes its own fixtures.
+
+In a fresh terminal, set both URLs to that test database. Replace `PASSWORD` below with the URL-encoded password for your test connection.
+
+**PowerShell**
+
+```powershell
+$env:TEST_DATABASE_URL = 'postgresql://shift_management:PASSWORD@127.0.0.1:5433/shift_management_test'
+$env:DATABASE_URL = $env:TEST_DATABASE_URL
 ```
 
-`npm run typecheck` generates Next.js route types before running TypeScript. `npm run start` serves the production build on port `3001`. Stop the development server before starting the production server.
-
-Run `npm run test:integration` with `TEST_DATABASE_URL` set to a dedicated PostgreSQL test database. First apply the project migrations to that database with `DATABASE_URL` set to the same test connection and `npm run db:migrate:deploy`. Generate the client with `npm run db:generate`. The suite creates and cleans up its own users, sessions, nurses, schedules, and assignments.
-
-The integration tests cover monthly roster retrieval, concurrent assignment creation, edits and moves, rollback after a failed write, and direct calls to the assignment Server Action. A test cookie jar and cache invalidation recorder supply the Next.js request context. Sessions, roles, and schedule data are read from PostgreSQL.
-
-## PostgreSQL setup
-
-Use a development PostgreSQL 17 database. Copy `.env.example` to `.env` and set `DATABASE_URL` to the database connection URL. The example uses host port `5433`. URL-encode special characters in the username or password. Set `SEED_HEAD_NURSE_PASSWORD` to a local development password of at least 12 characters when seeding.
+**Bash**
 
 ```sh
+export TEST_DATABASE_URL='postgresql://shift_management:PASSWORD@127.0.0.1:5433/shift_management_test'
+export DATABASE_URL="$TEST_DATABASE_URL"
+```
+
+Run the following commands in that terminal, in workflow order.
+
+```sh
+npm ci
 npm run db:validate
+npm run lint
+npm run typecheck
+npm test
 npm run db:migrate:deploy
-npm run db:seed
+npm run test:integration
+npm run build
 ```
 
-The seed creates the `demo-head-nurse` account, three demo nurses, and assignments for the current Jalali month in `Asia/Tehran`. Running it again inserts missing demo rows and preserves existing passwords, profiles, and assignments. The sample nurse accounts receive random passwords. Keep `.env` outside version control.
+`npm run typecheck` generates the Prisma client and Next.js route types before running TypeScript. When running tests on their own in a fresh checkout, generate the client first with `npm run db:generate`. The integration suite exercises monthly roster reads, concurrent assignment writes, rollback, and the assignment Server Action with PostgreSQL-backed roles and sessions.
 
-For a first sign-in, run the development seed and enter `demo-head-nurse` with the password supplied on the first seed. The dashboard reads the live PostgreSQL roster. The sign-out control is in the top bar. Sessions expire after 12 hours, and signing out revokes the session immediately. Production uses a Secure cookie. Access the local Compose stack through the loopback address in the Docker instructions and use HTTPS on deployed hosts.
-
-Use `npm run db:migrate -- --name <change_name>` to create a migration after editing `prisma/schema.prisma`. Use `npm run db:migrate:deploy` to apply committed migrations to an existing database. `npm run db:generate` regenerates the Prisma client. Build, type-check, and seed commands generate the client automatically.
+To serve the production build locally, stop the development server and run `npm run start` from a terminal configured for the development database. Open http://localhost:3001.
 
 ## Project documents
 

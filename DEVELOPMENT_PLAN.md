@@ -48,6 +48,14 @@ Added regression tests for protected monthly retrieval, direct assignment Server
 
 All eleven unit tests and four PostgreSQL integration tests passed. Two consecutive integration runs left zero fixture rows. Chrome verified that the production dashboard recovered from sign-in, roster-read, and assignment-write failures and denied a write after the editor’s role changed. Prisma validation, lint, strict type checking, and the production build passed.
 
+## Phase 9 GitHub Actions and release checks
+
+Added the **CI** workflow for pushes and pull requests. Its **Verify** job installs dependencies from the npm lockfile on Node.js 24 and applies the committed migrations to a fresh PostgreSQL 17 service before running the integration suite. The README covers first sign-in, migrations, seeding, and reproducing the CI checks with a dedicated test database. [CI workflow](.github/workflows/ci.yml) · [README](README.md)
+
+The workflow passed actionlint. All CI commands passed locally, including Prisma validation, lint, strict type checking, all eleven unit tests, both migrations, all four integration tests, and the production build.
+
+An isolated Compose build served the app on port `3001` and used a free host port for PostgreSQL because the development database occupied `5433`. The migration service exited successfully, both long-running services became healthy, and the seeded Head Nurse could view all three demo nurses. After `docker compose down` and `docker compose up --wait`, all nine assignments persisted and sign-in succeeded again. The first hosted CI run is pending configuration of a GitHub remote and a push.
+
 ## Delivery phases
 
 | Phase | Deliverable | Exit checks |
