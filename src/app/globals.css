@@ -109,8 +109,11 @@ button:disabled { cursor: wait; opacity: .75; }
 .primary-button { gap: 12px; justify-content: center; min-height: 44px; padding: 8px 18px; background: var(--teal); color: white; border-radius: 8px; font-weight: 620; }
 .primary-button:hover { background: #104e48; }
 .signin-card .form-error { font-size: 13px; color: #97363c; }
-.cell-action { display: inline-grid; place-items: center; width: 100%; min-width: 36px; min-height: 42px; border-radius: 8px; }
+.roster-table td { position: relative; }
+.cell-action { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 8px; }
 .cell-action:hover { background: #17634e0d; box-shadow: inset 0 0 0 1px #acc9bc; }
+.cell-edit { position: absolute; inset-inline-end: 0; inset-block-end: 0; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 5px; color: var(--muted); }
+.cell-edit:hover, .cell-edit:focus-visible { color: var(--ink); background: #edf6ef; }
 .assignment-dialog { position: fixed; inset: 0; margin: auto; max-height: 92dvh; width: min(420px, calc(100% - 32px)); padding: 23px; border: 1px solid var(--line); border-radius: 14px; color: var(--ink); background: white; box-shadow: 0 12px 50px #122c2c29; }
 .assignment-dialog::backdrop { background: #112a2e70; }
 .assignment-dialog header, .assignment-dialog footer { display: flex; align-items: center; gap: 8px; }
@@ -129,6 +132,7 @@ button:disabled { cursor: wait; opacity: .75; }
 .danger, .danger:hover { background: #963b43; }
 .confirmation { line-height: 1.9; }
 .assignment-error { color: #912d38; margin-top: 12px; }
+.roster-error { margin: 0; padding: 10px 24px; background: #fff1f2; }
 .assignment-notice { background: #edf6ef; color: #275d44; padding: 10px 24px; }
 @media (max-width: 700px) {
   .topbar-inner { min-height: 64px; gap: 8px; }

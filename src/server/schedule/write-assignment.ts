@@ -4,7 +4,7 @@ import { jalaliDayToDatabaseDate } from "@/lib/calendar/jalali";
 
 export class AssignmentConflict extends Error {}
 
-const staleMessage = "این شیفت تغییر کرده یا حذف شده است. فرم را ببندید و برنامهٔ به‌روز را بررسی کنید.";
+const staleMessage = "این شیفت تغییر کرده یا حذف شده است. شیفت را دوباره از جدول انتخاب کنید.";
 const workingTypes: ShiftType[] = ["DAY", "EVENING", "NIGHT"];
 const dayMs = 86_400_000; // PostgreSQL DATE values are represented at midnight UTC.
 

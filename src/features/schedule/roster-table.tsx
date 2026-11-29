@@ -1,19 +1,28 @@
-import { UsersRound } from "lucide-react";
+import { Pencil, UsersRound } from "lucide-react";
+import type { ShiftType } from "@/generated/prisma/enums";
 import { monthCalendar, persianNumber } from "@/lib/calendar/jalali";
 import type { Roster } from "@/server/schedule/month";
 import { ShiftBadge, shiftStyles } from "./shift-types";
 import type { AssignmentDraft } from "./assignment-dialog";
 
 export type RosterProps = { roster: Roster; calendar: ReturnType<typeof monthCalendar>; todayKey: string };
-type Props = RosterProps & { onEdit: (draft: AssignmentDraft) => void };
+type Props = RosterProps & {
+  pending: boolean;
+  onChangeShift: (draft: AssignmentDraft, shiftType: ShiftType) => void;
+  onEdit: (draft: AssignmentDraft) => void;
+};
 
-export function RosterTable({ roster, calendar, todayKey, onEdit }: Props) {
+const nextShift: Record<ShiftType, ShiftType> = {
+  DAY: "EVENING", EVENING: "NIGHT", NIGHT: "OFF", OFF: "LEAVE", LEAVE: "DAY",
+};
+
+export function RosterTable({ roster, calendar, todayKey, pending, onChangeShift, onEdit }: Props) {
   if (!roster.length) return (
     <div className="empty-view"><UsersRound size={28} aria-hidden /><h3>هنوز پرستاری ثبت نشده است</h3></div>
   );
   return (
       <div className="roster-scroll" role="region" aria-label="جدول برنامهٔ شیفت‌ها؛ قابل پیمایش افقی" tabIndex={0}>
-        <table className="roster-table">
+        <table className="roster-table" aria-busy={pending}>
           <caption className="sr-only">برنامهٔ شیفت پرستاران در {calendar.label}</caption>
           <thead>
             <tr>
@@ -41,12 +50,19 @@ export function RosterTable({ roster, calendar, todayKey, onEdit }: Props) {
                 </th>
                 {calendar.days.map((day) => {
                   const shift = nurse.shifts[day.key];
+                  const next = shift ? nextShift[shift.shiftType] : "DAY";
+                  const draft = { nurseId: nurse.id, date: { year: calendar.year, month: calendar.month, day: day.number }, shift };
+                  const cellLabel = `${nurse.name}، ${persianNumber.format(day.number)} ${calendar.label}`;
+                  const actionLabel = shift ? `تغییر شیفت ${shiftStyles[shift.shiftType].label} به ${shiftStyles[next].label}` : "ثبت شیفت روز";
                   return <td key={day.key} data-today={day.key === todayKey || undefined} data-friday={day.friday || undefined}>
-                    {shift || nurse.isActive ? <button type="button" className="cell-action"
-                      aria-label={`${shift ? "ویرایش شیفت " + shiftStyles[shift.shiftType].label : "تعریف شیفت"}، ${nurse.name}، ${persianNumber.format(day.number)} ${calendar.label}`}
-                      onClick={() => onEdit({ nurseId: nurse.id, date: { year: calendar.year, month: calendar.month, day: day.number }, shift })}>
+                    {shift || nurse.isActive ? <button type="button" className="cell-action" disabled={pending}
+                      aria-label={`${actionLabel}، ${cellLabel}`} title={actionLabel} onClick={() => onChangeShift(draft, next)}>
                       {shift ? <ShiftBadge type={shift.shiftType} /> : <span className="sr-only">ثبت نشده</span>}
                     </button> : <span className="sr-only">ثبت نشده</span>}
+                    {shift && <button type="button" className="cell-edit" disabled={pending}
+                      aria-label={`ویرایش شیفت، ${cellLabel}`} title="ویرایش، انتقال یا حذف شیفت" onClick={() => onEdit(draft)}>
+                      <Pencil size={14} aria-hidden />
+                    </button>}
                   </td>;
                 })}
               </tr>

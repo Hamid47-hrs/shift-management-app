@@ -12,7 +12,9 @@ Use the arrows beside the month heading to move between schedules. A URL such as
 
 Type part of a nurse’s name to filter the table immediately. Search recognizes common Persian and Arabic letter variants, diacritics, and spacing. The summary counts describe the full selected month. Clearing the field restores the full roster.
 
-Use **تعریف شیفت جدید** or select an active nurse’s empty cell to create an assignment. Select an existing shift to edit its type, nurse, or Jalali date. Moving a shift shows the source and destination for confirmation. Deleting a shift also requires confirmation and leaves the cell unassigned. If another editor has changed the assignment, close the form and reopen the updated cell.
+Click an active nurse’s empty cell to assign `DAY`. Each click on an assigned cell advances one step through `DAY → EVENING → NIGHT → OFF → LEAVE → DAY`. The badge updates after the server accepts the change. If a scheduling rule blocks it, the roster shows the reason in Persian.
+
+Use **تعریف شیفت جدید** to choose the initial shift type, nurse, and date. The pencil button in an assigned cell opens the full editor. Moves show the source and destination for confirmation. Deletions also require confirmation and leave the cell unassigned.
 
 ## Docker Compose
 
