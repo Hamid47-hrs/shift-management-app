@@ -33,6 +33,12 @@ button:disabled { cursor: wait; opacity: .75; }
 .profile strong { font-size: 14px; }
 .profile small { font-size: 12px; color: #b6d7cf; }
 .profile-icon { width: 34px; height: 34px; border-radius: 50%; background: #295554; color: #d5f1e7; }
+.profile-dropdown { position: relative; }
+.profile-trigger { display: flex; align-items: center; gap: 10px; min-height: 42px; text-align: start; border-radius: 8px; }
+.profile-trigger > svg { flex-shrink: 0; color: #b6d7cf; }
+.profile-menu { position: absolute; z-index: 5; inset-block-start: calc(100% + 6px); inset-inline-end: 0; min-width: 168px; margin: 0; padding: 6px; list-style: none; background: white; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 20px #172d3026; }
+.profile-menu button { width: 100%; padding: 8px 10px; text-align: start; font-size: 14px; }
+.profile-menu button:disabled { color: var(--muted); cursor: default; }
 .exit { margin-inline-start: 7px; width: 42px; height: 42px; color: #d5e9e4; border-radius: 8px; }
 .exit:hover { background: #295554; }
 .workspace { padding-block: clamp(26px, 4vw, 54px) 40px; }
@@ -140,6 +146,7 @@ button:disabled { cursor: wait; opacity: .75; }
   .brand { font-size: 16px; gap: 7px; }
   .brand-mark { width: 31px; height: 31px; border-radius: 9px; }
   .profile { gap: 3px; }
+  .profile-trigger { gap: 5px; }
   .metrics { gap: 7px; margin-block: 18px; }
   .metric { padding: 12px 10px; gap: 8px; flex-direction: column; align-items: flex-start; }
   .metric-icon { width: 30px; height: 30px; border-radius: 8px; }

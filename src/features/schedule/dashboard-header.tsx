@@ -1,18 +1,20 @@
-import { CalendarDays, LogOut, UserRound } from "lucide-react";
+import { CalendarDays, LogOut } from "lucide-react";
 import Link from "next/link";
 import { Brand } from "@/components/ui/brand";
 import { signOut } from "@/app/sign-in/actions";
+import { currentUser } from "@/server/auth/session";
+import { ProfileMenu } from "./profile-menu";
 
-export function DashboardHeader({ name, role }: { name: string; role: string }) {
+export async function DashboardHeader({ name, role }: { name: string; role: string }) {
+  const user = await currentUser();
   return (
     <header className="topbar"><div className="frame topbar-inner">
       <Brand />
       <nav aria-label="ناوبری اصلی"><Link href="/" aria-current="page"><CalendarDays size={16} aria-hidden />برنامهٔ شیفت‌ها</Link></nav>
-      <div className="profile">
-        <span className="profile-icon" aria-hidden><UserRound size={18} /></span>
-        <div><strong>{name}</strong><small>{role}</small></div>
+      {user && <div className="profile">
+        <ProfileMenu name={name} roleLabel={role} role={user.role} />
         <form action={signOut}><button className="exit" title="خروج از حساب" aria-label="خروج از حساب"><LogOut size={19} /></button></form>
-      </div>
+      </div>}
     </div></header>
   );
 }
