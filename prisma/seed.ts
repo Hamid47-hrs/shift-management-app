@@ -4,7 +4,7 @@ import { currentJalaliMonth, jalaliDayToDatabaseDate } from "../src/lib/calendar
 import { seedEnvironmentSchema } from "../src/lib/config/database";
 import { hashPassword } from "../src/server/auth/password";
 import { createPrismaClient } from "../src/server/db/client";
-import { demoNurses, headNurse } from "./dev-data";
+import { demoNotifications, demoNurses, demoRequests, headNurse } from "./dev-data";
 
 async function seed() {
   if (process.env.NODE_ENV === "production") throw new Error("The development seed requires a non-production environment.");
@@ -32,7 +32,7 @@ async function seed() {
       await tx.user.createMany({ data: accounts, skipDuplicates: true });
       const users = await tx.user.findMany({
         where: { username: { in: accounts.map(({ username }) => username) } },
-        select: { id: true, username: true, role: true },
+        select: { id: true, username: true, fullName: true, role: true },
       });
       const userByUsername = new Map(users.map((user) => [user.username, user]));
 
@@ -66,6 +66,33 @@ async function seed() {
           skipDuplicates: true,
         });
       }
+
+      function demoUser(username: string) {
+        const user = userByUsername.get(username);
+        if (!user) throw new Error(`Seed account ${username} is missing.`);
+        return user;
+      }
+
+      const reviewer = demoUser(headNurse.username);
+      await tx.request.createMany({
+        data: demoRequests.map(({ requesterUsername, ...request }) => {
+          const requester = demoUser(requesterUsername);
+          return {
+            ...request,
+            requesterId: requester.id,
+            requesterName: requester.fullName,
+            requesterRole: requester.role,
+            reviewerId: request.decidedAt ? reviewer.id : null,
+          };
+        }),
+        skipDuplicates: true,
+      });
+      await tx.notification.createMany({
+        data: demoNotifications.map(({ recipientUsername, ...notification }) => ({
+          ...notification, recipientId: demoUser(recipientUsername).id,
+        })),
+        skipDuplicates: true,
+      });
     });
   } finally {
     await prisma.$disconnect();

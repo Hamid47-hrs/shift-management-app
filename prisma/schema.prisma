@@ -21,16 +21,32 @@ enum ShiftType {
   LEAVE
 }
 
+enum RequestCategory {
+  LEAVE
+  SHIFT_SWAP
+  OVERTIME
+  DEPARTMENT_TRANSFER
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model User {
-  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  fullName     String
-  username     String   @unique
-  passwordHash String
-  role         UserRole
-  createdAt    DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime @default(now()) @updatedAt @db.Timestamptz(3)
-  nurse        Nurse?
-  sessions     Session[]
+  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  fullName      String
+  username      String         @unique
+  passwordHash  String
+  role          UserRole
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime       @default(now()) @updatedAt @db.Timestamptz(3)
+  nurse         Nurse?
+  sessions      Session[]
+  requests      Request[]      @relation("RequestedBy")
+  reviews       Request[]      @relation("ReviewedBy")
+  notifications Notification[]
 }
 
 model Session {
@@ -79,4 +95,40 @@ model ShiftAssignment {
 
   @@unique([nurseId, date])
   @@index([scheduleId, date])
+}
+
+model Request {
+  id            String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requesterId   String          @db.Uuid
+  requesterName String
+  requesterRole UserRole
+  category      RequestCategory
+  body          String
+  status        RequestStatus   @default(PENDING)
+  createdAt     DateTime        @default(now()) @db.Timestamptz(3)
+  reviewerId    String?         @db.Uuid
+  decidedAt     DateTime?       @db.Timestamptz(3)
+  requester     User            @relation("RequestedBy", fields: [requesterId], references: [id], onDelete: Restrict)
+  reviewer      User?           @relation("ReviewedBy", fields: [reviewerId], references: [id], onDelete: SetNull)
+  notifications Notification[]
+
+  @@index([requesterId, createdAt])
+  @@index([status, createdAt])
+  @@index([reviewerId])
+}
+
+model Notification {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recipientId String    @db.Uuid
+  requestId   String?   @db.Uuid
+  summary     String
+  body        String
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  readAt      DateTime? @db.Timestamptz(3)
+  deletedAt   DateTime? @db.Timestamptz(3)
+  recipient   User      @relation(fields: [recipientId], references: [id], onDelete: Restrict)
+  request     Request?  @relation(fields: [requestId], references: [id], onDelete: SetNull)
+
+  @@index([recipientId, deletedAt, readAt, createdAt])
+  @@index([requestId])
 }
