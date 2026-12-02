@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import test, { after, type TestContext } from "node:test";
 import { changeAssignment } from "../../src/app/assignment-actions";
+import { reviewRequest, submitRequest } from "../../src/app/requests/actions";
+import { signIn } from "../../src/app/sign-in/actions";
+import { hashPassword } from "../../src/server/auth/password";
 import { startSession, endSession } from "../../src/server/auth/session";
-import type { ShiftType } from "../../src/generated/prisma/enums";
+import { RequestCategory, type ShiftType } from "../../src/generated/prisma/enums";
+import { listRequests } from "../../src/server/requests/list";
 import { readMonthlyRoster } from "../../src/server/schedule/month";
 import { database } from "../../src/server/db/connection";
 import { databaseUrlSchema } from "../../src/lib/config/database";
@@ -281,4 +285,147 @@ test("simultaneous opposite transfers lock both nurses and retain revision check
       { id: rows[1].id, nurseId: active.id, revision: 1 },
     ]);
   });
+});
+
+async function requestAccounts(t: TestContext) {
+  const prefix = `requests-${randomUUID()}`;
+  const owned = { username: { startsWith: prefix } };
+  t.after(async () => {
+    await db.$transaction([
+      db.notification.deleteMany({ where: { OR: [{ recipient: owned }, { request: { requester: owned } }] } }),
+      db.request.deleteMany({ where: { requester: owned } }),
+      db.user.deleteMany({ where: owned }),
+    ]);
+  });
+  const password = "integration-staff-account";
+  const passwordHash = await hashPassword(password);
+  const [staff, otherStaff, manager, otherManager, admin] = await Promise.all(
+    (["NURSE", "NURSE", "HEAD_NURSE", "HEAD_NURSE", "ADMIN"] as const).map((role, index) => db.user.create({
+      data: { username: `${prefix}-${index}`, fullName: `Test account ${index}`, role, passwordHash },
+    })),
+  );
+  return { staff, otherStaff, manager, otherManager, admin, password };
+}
+
+function asUser<T>(id: string, run: () => Promise<T>) {
+  return withRequest(async () => {
+    await startSession(id);
+    return run();
+  });
+}
+
+function redirectTo(path: string) {
+  return (error: unknown) => error instanceof Error && error.message === "NEXT_REDIRECT" &&
+    "digest" in error && typeof error.digest === "string" && error.digest.split(";")[2] === path;
+}
+
+test("staff sign-in creates a session and preserves schedule authorization", async (t) => {
+  const { staff, manager, admin, password } = await requestAccounts(t);
+  const form = new FormData();
+  form.set("username", staff.username);
+  form.set("password", "incorrect-password");
+  await withRequest(async ({ cookies }) => {
+    assert.equal(await signIn("", form), "نام کاربری یا گذرواژه درست نیست.");
+    assert.equal(cookies.size, 0);
+    form.set("password", password);
+    await assert.rejects(signIn("", form), redirectTo("/requests"));
+    assert.equal((await listRequests({})).user.id, staff.id);
+    await assert.rejects(readMonthlyRoster(1405, 9), redirectTo("/sign-in"));
+    assert.deepEqual(await changeAssignment({}), {
+      ok: false, message: "برای مدیریت شیفت‌ها باید با حساب مجاز وارد شوید.",
+    });
+  });
+  for (const user of [manager, admin]) {
+    await withRequest(async () => {
+      form.set("username", user.username);
+      await assert.rejects(signIn("", form), redirectTo("/"));
+    });
+  }
+  await withRequest(async () => {
+    form.set("username", manager.username);
+    form.set("year", "1405");
+    form.set("month", "9");
+    await assert.rejects(signIn("", form), redirectTo("/?year=1405&month=9"));
+  });
+});
+
+test("request submission uses session identity and staff sees only their own history", async (t) => {
+  const { staff, otherStaff, manager, admin } = await requestAccounts(t);
+  const payload = { category: "LEAVE", body: "  درخواست آزمایشی  " };
+  await withRequest(async () => {
+    await assert.rejects(listRequests({}), redirectTo("/sign-in"));
+    assert.equal((await submitRequest(payload)).ok, false);
+  });
+  await asUser(admin.id, async () => {
+    await assert.rejects(listRequests({}), redirectTo("/"));
+    assert.equal((await submitRequest(payload)).ok, false);
+  });
+  assert.equal((await asUser(manager.id, () => submitRequest(payload))).ok, false);
+
+  const own = await asUser(staff.id, async () => {
+    assert.equal((await submitRequest({ ...payload, body: "   " })).ok, false);
+    assert.equal((await submitRequest({ ...payload, category: "INVALID" })).ok, false);
+    assert.equal(await db.request.count({ where: { requesterId: staff.id } }), 0);
+    for (const category of Object.values(RequestCategory)) {
+      const result = await submitRequest({ ...payload, category, requesterId: otherStaff.id, requesterRole: "HEAD_NURSE" });
+      assert.equal(result.ok, true);
+    }
+    return (await listRequests({ category: "LEAVE", status: "REJECTED" })).requests;
+  });
+  assert.equal(own.length, 4);
+  assert.ok(own.every((request) => request.requesterName === staff.fullName && request.requesterRole === "NURSE" &&
+    request.status === "PENDING" && request.body === payload.body.trim()));
+  assert.equal(await db.request.count({ where: { requesterId: staff.id } }), 4);
+  assert.deepEqual((await asUser(otherStaff.id, () => listRequests({}))).requests, []);
+  assert.equal((await asUser(otherStaff.id, () => submitRequest(payload))).ok, true);
+
+  const visible = (await asUser(manager.id, () => listRequests({ category: "LEAVE", status: "PENDING" }))).requests;
+  assert.ok(visible.every((request) => request.category === "LEAVE" && request.status === "PENDING"));
+  for (const user of [staff, otherStaff]) assert.ok(visible.some((request) => request.requesterName === user.fullName &&
+    own.some((entry) => entry.id === request.id) === (user.id === staff.id)));
+
+  const managers = await db.user.findMany({ where: { role: "HEAD_NURSE" }, select: { id: true }, orderBy: { id: "asc" } });
+  for (const request of own) {
+    const notices = await db.notification.findMany({ where: { requestId: request.id }, select: { recipientId: true },
+      orderBy: { recipientId: "asc" } });
+    assert.deepEqual(notices.map((notice) => notice.recipientId), managers.map((user) => user.id));
+  }
+});
+
+test("request reviews notify the requester once, even when two Head Nurses decide concurrently", async (t) => {
+  const { staff, otherStaff, manager, otherManager, admin } = await requestAccounts(t);
+  const [approval, rejection, contested] = await Promise.all(["Approve", "Reject", "Concurrent"].map((body) =>
+    db.request.create({ data: { requesterId: staff.id, requesterName: staff.fullName, requesterRole: staff.role,
+      category: "SHIFT_SWAP", body } })));
+  const approve = { id: approval.id, decision: "APPROVED" };
+  const reject = { id: rejection.id, decision: "REJECTED" };
+  assert.equal((await withRequest(() => reviewRequest(approve))).ok, false);
+  for (const user of [staff, otherStaff, admin]) {
+    assert.equal((await asUser(user.id, () => reviewRequest(approve))).ok, false);
+  }
+  assert.equal((await db.request.findUniqueOrThrow({ where: { id: approval.id } })).status, "PENDING");
+  assert.equal(await db.notification.count({ where: { requestId: approval.id } }), 0);
+
+  assert.equal((await asUser(manager.id, () => reviewRequest(approve))).ok, true);
+  assert.equal((await asUser(manager.id, () => reviewRequest(reject))).ok, true);
+  assert.equal((await asUser(otherManager.id, () => reviewRequest({ ...approve, decision: "REJECTED" }))).ok, false);
+  const outcomes = await Promise.all([
+    asUser(manager.id, () => reviewRequest({ ...approve, id: contested.id })),
+    asUser(otherManager.id, () => reviewRequest({ ...reject, id: contested.id })),
+  ]);
+  assert.equal(outcomes.filter((outcome) => outcome.ok).length, 1);
+  const expected = [
+    { request: approval, reviewerId: manager.id, status: "APPROVED" },
+    { request: rejection, reviewerId: manager.id, status: "REJECTED" },
+    { request: contested, reviewerId: outcomes[0].ok ? manager.id : otherManager.id,
+      status: outcomes[0].ok ? "APPROVED" : "REJECTED" },
+  ];
+  for (const { request, reviewerId, status } of expected) {
+    const saved = await db.request.findUniqueOrThrow({ where: { id: request.id } });
+    assert.deepEqual([saved.status, saved.reviewerId], [status, reviewerId]);
+    assert.ok(saved.decidedAt);
+    const notices = await db.notification.findMany({ where: { requestId: request.id } });
+    assert.deepEqual(notices.map((notice) => notice.recipientId), [staff.id]);
+    assert.match(notices[0].summary, status === "APPROVED" ? /تأیید شد/ : /رد شد/);
+  }
 });

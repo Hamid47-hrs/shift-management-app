@@ -18,7 +18,7 @@ export function SignInForm({ month }: { month?: JalaliMonth }) {
       <label htmlFor="password">گذرواژه</label>
       <input id="password" name="password" type="password" dir="ltr" autoComplete="current-password" maxLength={128} required />
       {message && <p className="form-error" role="alert">{message}</p>}
-      <button className="primary-button" disabled={pending}>{pending ? "در حال ورود…" : "ورود به داشبورد"}<ArrowLeft size={18} aria-hidden /></button>
+      <button className="primary-button" disabled={pending}>{pending ? "در حال ورود…" : "ورود"}<ArrowLeft size={18} aria-hidden /></button>
     </form>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronDown, UserRound } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { UserRole } from "@/generated/prisma/enums";
 
@@ -43,9 +44,9 @@ export function ProfileMenu({ name, roleLabel, role }: { name: string; roleLabel
         <li><button type="button" disabled>اطلاعات شخصی</button></li>
         {role === UserRole.HEAD_NURSE && <>
           <li><button type="button" disabled>فهرست کارکنان</button></li>
-          <li><button type="button" disabled>درخواست‌ها</button></li>
+          <li><Link href="/requests" onClick={() => setOpen(false)}>درخواست‌ها</Link></li>
         </>}
-        {role === UserRole.NURSE && <li><button type="button" disabled>درخواست مرخصی</button></li>}
+        {role === UserRole.NURSE && <li><Link href="/requests?category=LEAVE" onClick={() => setOpen(false)}>درخواست مرخصی</Link></li>}
       </ul>
     </div>
   );

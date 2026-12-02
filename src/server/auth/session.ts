@@ -14,6 +14,12 @@ export function canViewSchedule(role: UserRole) {
   return role === UserRole.HEAD_NURSE || role === UserRole.ADMIN;
 }
 
+export function signedInPath(role: UserRole, month?: JalaliMonth) {
+  if (role === UserRole.NURSE) return "/requests";
+  if (canViewSchedule(role)) return month ? monthHref(month) : "/";
+  return null;
+}
+
 function digest(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
