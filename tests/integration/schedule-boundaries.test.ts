@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import test, { after, type TestContext } from "node:test";
 import { changeAssignment } from "../../src/app/assignment-actions";
+import { changeMessage, openMessage } from "../../src/app/messages/actions";
 import { reviewRequest, submitRequest } from "../../src/app/requests/actions";
 import { signIn } from "../../src/app/sign-in/actions";
 import { hashPassword } from "../../src/server/auth/password";
 import { startSession, endSession } from "../../src/server/auth/session";
 import { RequestCategory, type ShiftType } from "../../src/generated/prisma/enums";
 import { listRequests } from "../../src/server/requests/list";
+import { listMessages, notificationPreview } from "../../src/server/notifications/read";
 import { readMonthlyRoster } from "../../src/server/schedule/month";
 import { database } from "../../src/server/db/connection";
 import { databaseUrlSchema } from "../../src/lib/config/database";
@@ -428,4 +430,87 @@ test("request reviews notify the requester once, even when two Head Nurses decid
     assert.deepEqual(notices.map((notice) => notice.recipientId), [staff.id]);
     assert.match(notices[0].summary, status === "APPROVED" ? /تأیید شد/ : /رد شد/);
   }
+});
+
+test("notification queries show only the recipient's messages and ten newest unread summaries", async (t) => {
+  const { staff, manager, admin } = await requestAccounts(t);
+  const date = (minute: number) => new Date(Date.UTC(2026, 11, 2, 8, minute));
+  const unread = await db.notification.createManyAndReturn({ data: Array.from({ length: 12 }, (_, minute) => ({
+    recipientId: staff.id, summary: `unread ${minute}`, body: "full text", createdAt: date(minute),
+  })) });
+  const [read, deleted, deletedUnread, managerMessage, adminMessage] = await Promise.all([
+      { recipientId: staff.id, summary: "read", body: "read body", createdAt: date(12), readAt: date(13) },
+      { recipientId: staff.id, summary: "deleted after reading", body: "deleted body", createdAt: date(14),
+        readAt: date(15), deletedAt: date(16) },
+      { recipientId: staff.id, summary: "deleted before reading", body: "deleted body", createdAt: date(17), deletedAt: date(18) },
+      { recipientId: manager.id, summary: "manager's message", body: "private manager body", createdAt: date(19) },
+      { recipientId: admin.id, summary: "admin's message", body: "private admin body", createdAt: date(20) },
+  ].map((data) => db.notification.create({ data })));
+  const newest = unread.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).map(({ id }) => id);
+  await withRequest(async () => {
+    assert.deepEqual(await notificationPreview(), { unreadCount: 0, messages: [] });
+    await assert.rejects(listMessages("unread"), redirectTo("/sign-in"));
+    assert.equal((await openMessage(managerMessage.id)).ok, false);
+    assert.equal((await changeMessage({ id: managerMessage.id, action: "read" })).ok, false);
+  });
+  await asUser(staff.id, async () => {
+    const preview = await notificationPreview();
+    assert.equal(preview.unreadCount, 12);
+    assert.deepEqual(preview.messages.map(({ id }) => id), newest.slice(0, 10));
+    assert.ok(preview.messages.every((message) => !("body" in message)));
+    assert.deepEqual((await listMessages("unread")).messages.map(({ id }) => id), newest);
+    assert.deepEqual((await listMessages("read")).messages.map(({ id }) => id), [read.id]);
+    assert.deepEqual((await listMessages("deleted")).messages.map(({ id }) => id), [deletedUnread.id, deleted.id]);
+    assert.deepEqual(await openMessage(managerMessage.id), await openMessage(randomUUID()));
+    for (const action of ["read", "delete", "restore"]) {
+      assert.equal((await changeMessage({ id: managerMessage.id, action, recipientId: manager.id })).ok, false);
+    }
+  });
+  for (const [user, message] of [[manager, managerMessage], [admin, adminMessage]] as const) {
+    await asUser(user.id, async () => {
+      assert.deepEqual((await notificationPreview()).messages.map(({ id }) => id), [message.id]);
+      assert.equal((await openMessage(message.id)).ok, true);
+      assert.equal((await openMessage(newest[0])).ok, false);
+      assert.equal((await changeMessage({ id: newest[0], action: "delete" })).ok, false);
+    });
+  }
+  assert.deepEqual(await db.notification.findUnique({ where: { id: managerMessage.id } }), managerMessage);
+});
+
+test("notification details preserve unread state and explicit actions move messages between tabs", async (t) => {
+  const { staff } = await requestAccounts(t);
+  const message = await db.notification.create({ data: {
+    recipientId: staff.id, summary: "notification", body: "full notification content",
+  } });
+  await withRequest(async ({ invalidatedPaths }) => {
+    await startSession(staff.id);
+    const opened = await openMessage(message.id);
+    assert.ok(opened.ok && opened.message.body === message.body && opened.message.unread);
+    assert.deepEqual(await db.notification.findUnique({ where: { id: message.id } }), message);
+    assert.deepEqual(invalidatedPaths, []);
+
+    const read = { id: message.id, action: "read" };
+    const attempts = await Promise.all([changeMessage(read), changeMessage(read)]);
+    assert.equal(attempts.filter((result) => result.ok).length, 1);
+    assert.deepEqual(invalidatedPaths.slice(0, 3), ["/", "/requests", "/messages"]);
+    assert.equal((await notificationPreview()).unreadCount, 0);
+    assert.deepEqual((await listMessages("read")).messages.map(({ id }) => id), [message.id]);
+    const savedRead = await db.notification.findUniqueOrThrow({ where: { id: message.id } });
+    assert.ok(savedRead.readAt);
+
+    assert.deepEqual(await changeMessage({ id: message.id, action: "delete" }), { ok: true });
+    const removed = await db.notification.findUniqueOrThrow({ where: { id: message.id } });
+    assert.deepEqual(removed.readAt, savedRead.readAt);
+    assert.ok(removed.deletedAt);
+    assert.deepEqual((await listMessages("read")).messages, []);
+    assert.deepEqual((await listMessages("deleted")).messages.map(({ id }) => id), [message.id]);
+    assert.equal((await changeMessage(read)).ok, false);
+
+    assert.deepEqual(await changeMessage({ id: message.id, action: "restore" }), { ok: true });
+    assert.deepEqual(await db.notification.findUnique({ where: { id: message.id } }), message);
+    assert.deepEqual((await listMessages("deleted")).messages, []);
+    const restored = await notificationPreview();
+    assert.equal(restored.unreadCount, 1);
+    assert.deepEqual(restored.messages.map(({ id }) => id), [message.id]);
+  });
 });
