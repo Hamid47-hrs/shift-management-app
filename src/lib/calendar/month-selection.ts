@@ -13,7 +13,7 @@ export const monthQuery = z.object({
 
 export type JalaliMonth = z.output<typeof monthQuery>;
 
-export function monthHref(month: JalaliMonth, path: "/" | "/sign-in" = "/") {
+export function monthHref(month: JalaliMonth, path: "/" | "/sign-in" | "/staff" = "/") {
   return `${path}?year=${month.year}&month=${month.month}`;
 }
 

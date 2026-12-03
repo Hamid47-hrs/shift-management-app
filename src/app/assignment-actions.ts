@@ -25,5 +25,6 @@ export async function changeAssignment(input: unknown): Promise<Result> {
     return { ok: false, message: "ثبت تغییرات ممکن نشد. دوباره تلاش کنید." };
   }
   revalidatePath("/");
+  revalidatePath("/staff");
   return { ok: true };
 }

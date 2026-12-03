@@ -10,10 +10,12 @@ import { startSession, endSession } from "../../src/server/auth/session";
 import { RequestCategory, type ShiftType } from "../../src/generated/prisma/enums";
 import { listRequests } from "../../src/server/requests/list";
 import { listMessages, notificationPreview } from "../../src/server/notifications/read";
+import { listStaff } from "../../src/server/staff/list";
 import { readMonthlyRoster } from "../../src/server/schedule/month";
 import { database } from "../../src/server/db/connection";
 import { databaseUrlSchema } from "../../src/lib/config/database";
-import { jalaliDayToDatabaseDate, monthCalendar } from "../../src/lib/calendar/jalali";
+import { currentJalaliMonth, jalaliDayToDatabaseDate, monthCalendar } from "../../src/lib/calendar/jalali";
+import { maxMonthlyWorkingShifts } from "../../src/lib/config/schedule";
 import { withRequest } from "./support/request";
 
 // This test file runs in its own Node process. Direct the application's
@@ -147,13 +149,13 @@ test("a PostgreSQL write failure rolls back the destination schedule and returns
     const move = { ...create, kind: "update", id: original.id, revision: original.revision, date: { ...create.date, month: "2" } };
     const result = await changeAssignment(move);
     assert.deepEqual(result, { ok: false, message: "ثبت تغییرات ممکن نشد. دوباره تلاش کنید." });
-    assert.deepEqual(invalidatedPaths, ["/"]);
+    assert.deepEqual(invalidatedPaths, ["/", "/staff"]);
     assert.deepEqual(await db.shiftAssignment.findUnique({ where: { id: original.id } }), original);
     assert.equal(await db.shiftSchedule.count({ where: { year, month: 2 } }), 0);
 
     await db.shiftAssignment.update({ where: { id: original.id }, data: { revision: 0 } });
     assert.deepEqual(await changeAssignment({ ...move, revision: 0 }), { ok: true });
-    assert.deepEqual(invalidatedPaths, ["/", "/"]);
+    assert.deepEqual(invalidatedPaths, ["/", "/staff", "/", "/staff"]);
     assert.equal(await db.shiftAssignment.count({ where: { nurseId: active.id, schedule: { year, month: 2 } } }), 1);
   });
 });
@@ -512,5 +514,59 @@ test("notification details preserve unread state and explicit actions move messa
     const restored = await notificationPreview();
     assert.equal(restored.unreadCount, 1);
     assert.deepEqual(restored.messages.map(({ id }) => id), [message.id]);
+  });
+});
+
+test("staff directory requires a current Head Nurse session", async (t) => {
+  const { staff, manager, admin } = await requestAccounts(t);
+  await withRequest(() => assert.rejects(listStaff(), redirectTo("/sign-in")));
+  await asUser(staff.id, () => assert.rejects(listStaff(), redirectTo("/requests")));
+  await asUser(admin.id, () => assert.rejects(listStaff(), redirectTo("/")));
+  await asUser(manager.id, async () => {
+    const directory = await listStaff();
+    assert.equal(directory.user.id, manager.id);
+    assert.deepEqual(directory.month, currentJalaliMonth());
+    for (const account of [staff, manager, admin]) {
+      const person = directory.people.find(({ id }) => id === account.id);
+      assert.ok(person);
+      assert.equal(person.workingShifts, 0);
+      assert.ok(!("passwordHash" in person) && !("nationalId" in person));
+    }
+  });
+});
+
+test("staff directory counts only working assignments in the selected month and refreshes after writes", async (t) => {
+  const { year, manager, active, inactive, create } = await fixture(t, 1510);
+  const month = { year, month: 1 };
+  const followingMonth = { year, month: 2 };
+  const [current, following] = await Promise.all([
+    db.shiftSchedule.create({ data: month }),
+    db.shiftSchedule.create({ data: followingMonth }),
+  ]);
+  const types = ["DAY", "EVENING", "NIGHT"] as const;
+  await db.shiftAssignment.createMany({
+    data: [active, inactive].flatMap((nurse, index) => [
+      ...Array.from({ length: maxMonthlyWorkingShifts + index }, (_, day) => ({
+        nurseId: nurse.id, scheduleId: current.id, date: jalaliDayToDatabaseDate(year, 1, day + 1),
+        shiftType: types[day % types.length],
+      })),
+      ...(["OFF", "LEAVE"] as const).map((shiftType, offset) => ({
+        nurseId: nurse.id, scheduleId: current.id, date: jalaliDayToDatabaseDate(year, 1, maxMonthlyWorkingShifts + 2 + offset), shiftType,
+      })),
+      { nurseId: nurse.id, scheduleId: following.id, date: jalaliDayToDatabaseDate(year, 2, 1), shiftType: "DAY" as const },
+    ]),
+  });
+  await withRequest(async ({ invalidatedPaths }) => {
+    await startSession(manager.id);
+    const at = async (period: { year: number; month: number }) => (await listStaff(period)).people
+      .filter(({ id }) => id === active.userId || id === inactive.userId)
+      .map(({ id, workingShifts }) => [id, workingShifts] as const);
+    assert.deepEqual(new Map(await at(month)), new Map([
+      [active.userId, maxMonthlyWorkingShifts], [inactive.userId, maxMonthlyWorkingShifts + 1],
+    ]));
+    assert.deepEqual(new Map(await at(followingMonth)), new Map([[active.userId, 1], [inactive.userId, 1]]));
+    assert.deepEqual(await changeAssignment({ ...create, date: { ...create.date, month: "2", day: "2" }, shiftType: "DAY" }), { ok: true });
+    assert.deepEqual(new Map(await at(followingMonth)), new Map([[active.userId, 2], [inactive.userId, 1]]));
+    assert.deepEqual(invalidatedPaths, ["/", "/staff"]);
   });
 });

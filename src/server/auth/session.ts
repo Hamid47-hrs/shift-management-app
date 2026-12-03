@@ -14,6 +14,10 @@ export function canViewSchedule(role: UserRole) {
   return role === UserRole.HEAD_NURSE || role === UserRole.ADMIN;
 }
 
+export function canManageStaff(role: UserRole) {
+  return role === UserRole.HEAD_NURSE;
+}
+
 export function signedInPath(role: UserRole, month?: JalaliMonth) {
   if (role === UserRole.NURSE) return "/requests";
   if (canViewSchedule(role)) return month ? monthHref(month) : "/";
@@ -37,6 +41,13 @@ export const currentUser = cache(async () => {
 export async function requireScheduleUser(month?: JalaliMonth) {
   const user = await currentUser();
   if (!user || !canViewSchedule(user.role)) redirect(month ? monthHref(month, "/sign-in") : "/sign-in");
+  return user;
+}
+
+export async function requireStaffUser() {
+  const user = await currentUser();
+  if (!user) redirect("/sign-in");
+  if (!canManageStaff(user.role)) redirect(signedInPath(user.role) ?? "/sign-in");
   return user;
 }
 

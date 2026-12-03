@@ -1,23 +1,23 @@
-import { Prisma, type PrismaClient, type ShiftAssignment, type ShiftType } from "@/generated/prisma/client";
+import { Prisma, type PrismaClient, type ShiftAssignment } from "@/generated/prisma/client";
 import type { AssignmentCommand } from "@/features/schedule/assignment-schema";
-import { jalaliDayToDatabaseDate } from "@/lib/calendar/jalali";
+import { jalaliDayToDatabaseDate, persianNumber } from "@/lib/calendar/jalali";
+import { maxMonthlyWorkingShifts, workingShiftTypes } from "@/lib/config/schedule";
 
 export class AssignmentConflict extends Error {}
 
 const staleMessage = "این شیفت تغییر کرده یا حذف شده است. شیفت را دوباره از جدول انتخاب کنید.";
-const workingTypes: ShiftType[] = ["DAY", "EVENING", "NIGHT"];
 const dayMs = 86_400_000; // PostgreSQL DATE values are represented at midnight UTC.
 
 async function validateSchedule(
   tx: Prisma.TransactionClient,
   { nurseId, scheduleId, date, shiftType }: Pick<ShiftAssignment, "nurseId" | "scheduleId" | "date" | "shiftType">,
 ) {
-  const working = { nurseId, shiftType: { in: workingTypes } };
+  const working = { nurseId, shiftType: { in: workingShiftTypes } };
   const count = await tx.shiftAssignment.count({ where: { ...working, scheduleId } });
-  if (count > 24) {
-    throw new AssignmentConflict("این پرستار در یک ماه شمسی نمی‌تواند بیش از ۲۴ شیفت کاری داشته باشد.");
+  if (count > maxMonthlyWorkingShifts) {
+    throw new AssignmentConflict(`این پرستار در یک ماه شمسی نمی‌تواند بیش از ${persianNumber.format(maxMonthlyWorkingShifts)} شیفت کاری داشته باشد.`);
   }
-  if (!workingTypes.includes(shiftType)) return;
+  if (!workingShiftTypes.includes(shiftType)) return;
 
   const time = date.getTime();
   const neighbors = await tx.shiftAssignment.findMany({

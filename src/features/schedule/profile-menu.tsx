@@ -42,10 +42,7 @@ export function ProfileMenu({ name, roleLabel, role }: { name: string; roleLabel
       </button>
       <ul className="profile-menu" id={menuId} hidden={!open}>
         <li><Link href="/personal-information" onClick={() => setOpen(false)}>اطلاعات پرسنلی</Link></li>
-        {role === UserRole.HEAD_NURSE && <>
-          <li><button type="button" disabled>فهرست کارکنان</button></li>
-          <li><Link href="/requests" onClick={() => setOpen(false)}>درخواست‌ها</Link></li>
-        </>}
+        {role === UserRole.HEAD_NURSE && <li><Link href="/requests" onClick={() => setOpen(false)}>درخواست‌ها</Link></li>}
         {role === UserRole.NURSE && <li><Link href="/requests?category=LEAVE" onClick={() => setOpen(false)}>درخواست مرخصی</Link></li>}
       </ul>
     </div>
