@@ -1,0 +1,27 @@
+.page { display: grid; gap: 20px; padding-block: 24px; }
+.layout { display: grid; grid-template-columns: minmax(200px, 240px) minmax(0, 1fr); align-items: start; gap: 16px; }
+.picture { display: grid; justify-items: center; gap: 16px; padding: 24px 16px; text-align: center; }
+.portrait { display: grid; place-items: center; width: min(168px, 100%); aspect-ratio: 1; height: auto; object-fit: cover; border-radius: 16px; color: #196b57; background: #e1f2eb; }
+.name { font-size: 18px; font-weight: 680; overflow-wrap: anywhere; }
+.details { display: grid; gap: 12px; padding: clamp(16px, 3vw, 24px); }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 12px; }
+.fields > div { min-width: 0; padding: 7px 11px; border: 1px solid var(--line); border-radius: 8px; background: #f8fbf9; }
+.fields dt { color: var(--muted); font-size: 13px; }
+.fields dd { margin-top: 3px; font-weight: 570; overflow-wrap: anywhere; }
+.fullWidth { grid-column: 1 / -1; }
+.missing, .hint { color: var(--muted); font-size: 14px; font-weight: 400; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.confirmation, .checklist li { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+.confirmation input { width: 17px; height: 17px; accent-color: var(--teal); }
+.checklist { display: grid; gap: 5px; margin-block: 5px; color: var(--muted); }
+.checklist li[data-met="true"] { color: #275d44; }
+
+@media (max-width: 700px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .picture { padding: 18px; }
+  .portrait { width: 136px; }
+}
+
+@media (max-width: 420px) {
+  .fields { grid-template-columns: minmax(0, 1fr); }
+}

@@ -62,3 +62,7 @@ export async function endSession() {
   if (token) await database().session.deleteMany({ where: { tokenHash: digest(token) } });
   jar.delete(cookieName);
 }
+
+export async function clearSessionCookie() {
+  (await cookies()).delete(cookieName);
+}

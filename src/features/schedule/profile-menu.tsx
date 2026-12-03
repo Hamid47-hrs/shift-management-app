@@ -41,7 +41,7 @@ export function ProfileMenu({ name, roleLabel, role }: { name: string; roleLabel
         <ChevronDown size={14} aria-hidden />
       </button>
       <ul className="profile-menu" id={menuId} hidden={!open}>
-        <li><button type="button" disabled>اطلاعات شخصی</button></li>
+        <li><Link href="/personal-information" onClick={() => setOpen(false)}>اطلاعات پرسنلی</Link></li>
         {role === UserRole.HEAD_NURSE && <>
           <li><button type="button" disabled>فهرست کارکنان</button></li>
           <li><Link href="/requests" onClick={() => setOpen(false)}>درخواست‌ها</Link></li>

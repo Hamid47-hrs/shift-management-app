@@ -35,18 +35,28 @@ enum RequestStatus {
 }
 
 model User {
-  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  fullName      String
-  username      String         @unique
-  passwordHash  String
-  role          UserRole
-  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
-  updatedAt     DateTime       @default(now()) @updatedAt @db.Timestamptz(3)
-  nurse         Nurse?
-  sessions      Session[]
-  requests      Request[]      @relation("RequestedBy")
-  reviews       Request[]      @relation("ReviewedBy")
-  notifications Notification[]
+  id                        String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  fullName                  String
+  username                  String         @unique
+  passwordHash              String
+  role                      UserRole
+  firstName                 String?
+  lastName                  String?
+  profileImageUrl           String?
+  professionalLicenseNumber String?
+  nationalId                String?
+  dateOfBirth               DateTime?      @db.Date
+  yearsOfExperience         Int?
+  monthlyWorkingHours       Decimal?       @db.Decimal(6, 2)
+  phoneNumber               String?
+  homeAddress               String?
+  createdAt                 DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt                 DateTime       @default(now()) @updatedAt @db.Timestamptz(3)
+  nurse                     Nurse?
+  sessions                  Session[]
+  requests                  Request[]      @relation("RequestedBy")
+  reviews                   Request[]      @relation("ReviewedBy")
+  notifications             Notification[]
 }
 
 model Session {
