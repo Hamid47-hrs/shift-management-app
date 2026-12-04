@@ -1,21 +1,31 @@
 "use client";
 
-import { UserRound } from "lucide-react";
+import { Check, UserRound, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition, type ChangeEvent, type FormEvent } from "react";
 import { createPersonnel } from "@/app/staff/new/actions";
-import { passwordLengthLimit, passwordRequirements } from "@/features/profile/profile-fields";
+import { normalizeDigits, passwordLengthLimit, passwordRequirements } from "@/features/profile/profile-fields";
 import profile from "@/features/profile/personnel.module.css";
-import { photoFormats, photoInput } from "./personnel-fields";
+import { BirthDatePicker } from "./birth-date-picker";
+import { jobTitles, monthlyWorkingHoursInput, nationalIdInput, photoFormats, photoInput } from "./personnel-fields";
 import styles from "./new-personnel.module.css";
 
 export function NewPersonnelForm() {
   const [preview, setPreview] = useState<string>();
   const [photoError, setPhotoError] = useState("");
   const [error, setError] = useState("");
+  const [nationalId, setNationalId] = useState("");
+  const [workingHours, setWorkingHours] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
   const [pending, startTransition] = useTransition();
   const submitting = useRef(false);
+  const nationalIdResult = nationalIdInput.safeParse(nationalId);
+  const nationalIdError = nationalIdResult.error?.issues[0]?.message;
+  const hours = monthlyWorkingHoursInput.safeParse(workingHours);
+  const showHoursWarning = hours.success && Number(hours.data) > 24;
+  const passwordsMatch = password === confirmation;
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
@@ -39,6 +49,10 @@ export function NewPersonnelForm() {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting.current || pending) return;
+    if (!nationalIdResult.success) {
+      event.currentTarget.querySelector<HTMLInputElement>('input[name="nationalId"]')?.focus();
+      return;
+    }
     const form = new FormData(event.currentTarget);
     submitting.current = true;
     setError("");
@@ -73,19 +87,29 @@ export function NewPersonnelForm() {
           <div className={styles.fields}>
             <label className="request-field">نام<input name="firstName" required maxLength={80} /></label>
             <label className="request-field">نام خانوادگی<input name="lastName" required maxLength={100} /></label>
-            <label className="request-field">سمت<input name="jobTitle" maxLength={120} /></label>
+            <label className="request-field">سمت
+              <select name="jobTitle" required defaultValue="">
+                <option value="" disabled hidden>انتخاب سمت</option>
+                {jobTitles.map((title) => <option key={title}>{title}</option>)}
+              </select>
+            </label>
             <label className="request-field">کد نظام<input name="professionalLicenseNumber" dir="ltr" maxLength={64} /></label>
-            <label className="request-field">کد ملی<input name="nationalId" dir="ltr" inputMode="numeric" maxLength={10} /></label>
-            <fieldset className={styles.birthDate}>
-              <legend>تاریخ تولد شمسی</legend>
-              <div>
-                <label className="request-field">روز<input name="birthDay" inputMode="numeric" maxLength={2} /></label>
-                <label className="request-field">ماه<input name="birthMonth" inputMode="numeric" maxLength={2} /></label>
-                <label className="request-field">سال<input name="birthYear" inputMode="numeric" maxLength={5} /></label>
-              </div>
-            </fieldset>
+            <label className="request-field">کد ملی
+              <input name="nationalId" dir="ltr" inputMode="numeric" value={nationalId}
+                onChange={(event) => setNationalId(normalizeDigits(event.target.value))}
+                aria-invalid={Boolean(nationalIdError)} aria-describedby={nationalIdError ? "staff-national-id-error" : undefined} />
+              {nationalIdError && <span className={profile.hint} id="staff-national-id-error" role="status">{nationalIdError}</span>}
+            </label>
+            <BirthDatePicker disabled={pending} />
             <label className="request-field">سابقهٔ کار (سال)<input name="yearsOfExperience" inputMode="numeric" maxLength={10} /></label>
-            <label className="request-field">ساعات موظفی ماهانه<input name="monthlyWorkingHours" inputMode="decimal" maxLength={7} /></label>
+            <label className="request-field">ساعات موظفی ماهانه
+              <input name="monthlyWorkingHours" inputMode="decimal" maxLength={7} value={workingHours}
+                onChange={(event) => setWorkingHours(event.target.value)}
+                aria-describedby={showHoursWarning ? "staff-working-hours-warning" : undefined} />
+              {showHoursWarning && <span className={profile.hint} id="staff-working-hours-warning" role="status">
+                هشدار: ساعات موظفی ماهانه بیش از ۲۴ ساعت است. ثبت پرسنل همچنان امکان‌پذیر است.
+              </span>}
+            </label>
             <label className="request-field">شماره تماس<input name="phoneNumber" type="tel" dir="ltr" maxLength={40} /></label>
             <label className={`request-field ${styles.fullWidth}`}>نشانی منزل<textarea name="homeAddress" rows={2} maxLength={500} /></label>
           </div>
@@ -97,12 +121,26 @@ export function NewPersonnelForm() {
             <label className="request-field">نام کاربری<input name="username" dir="ltr" required maxLength={128} autoComplete="off" /></label>
             <label className="request-field">شمارهٔ پرسنلی<input name="employeeNumber" dir="ltr" required maxLength={64} /></label>
             <label className="request-field">رمز عبور اولیه<input name="newPassword" dir="ltr" type="password" autoComplete="new-password"
-              required minLength={12} maxLength={passwordLengthLimit} aria-describedby="staff-password-rules" /></label>
-            <label className="request-field">تکرار رمز عبور<input name="confirmation" dir="ltr" type="password" autoComplete="new-password"
-              required maxLength={passwordLengthLimit} /></label>
+              required minLength={12} maxLength={passwordLengthLimit} aria-describedby="staff-password-rules"
+              value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+            <label className="request-field">تکرار رمز عبور
+              <input name="confirmation" dir="ltr" type="password" autoComplete="new-password" required
+                maxLength={passwordLengthLimit} value={confirmation} onChange={(event) => setConfirmation(event.target.value)}
+                aria-invalid={Boolean(confirmation) && !passwordsMatch}
+                aria-describedby={confirmation ? "staff-password-match" : undefined} />
+              {confirmation && <span className={profile.hint} id="staff-password-match" role="status">
+                {passwordsMatch ? "رمز عبور و تکرار آن مطابقت دارند." : "تکرار رمز عبور با رمز عبور مطابقت ندارد."}
+              </span>}
+            </label>
           </div>
           <ul id="staff-password-rules" className={profile.checklist} aria-label="شرایط رمز عبور">
-            {passwordRequirements.map(({ label }) => <li key={label}>{label}</li>)}
+            {passwordRequirements.map(({ label, met }) => {
+              const satisfied = met(password);
+              const Icon = satisfied ? Check : X;
+              return <li key={label} data-met={satisfied}><Icon size={15} aria-hidden />
+                <span>{label}<span className="sr-only">{satisfied ? "، رعایت شده" : "، رعایت نشده"}</span></span>
+              </li>;
+            })}
           </ul>
         </fieldset>
         {error && <p className="assignment-error" role="alert">{error}</p>}

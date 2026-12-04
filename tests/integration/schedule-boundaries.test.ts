@@ -18,7 +18,7 @@ import { listStaff } from "../../src/server/staff/list";
 import { readMonthlyRoster } from "../../src/server/schedule/month";
 import { database } from "../../src/server/db/connection";
 import { databaseUrlSchema } from "../../src/lib/config/database";
-import { currentJalaliMonth, jalaliDayToDatabaseDate, monthCalendar } from "../../src/lib/calendar/jalali";
+import { currentJalaliMonth, jalaliDayToDatabaseDate, monthCalendar, tehranJalaliDate } from "../../src/lib/calendar/jalali";
 import { maxMonthlyWorkingShifts } from "../../src/lib/config/schedule";
 import { withRequest } from "./support/request";
 
@@ -590,8 +590,8 @@ async function personnelFixture(t: TestContext) {
     const data = new FormData();
     const defaults = {
       username: `${prefix}-staff`, employeeNumber: prefix, firstName: "مریم", lastName: "آزمایشی",
-      jobTitle: "پرستار بخش", nationalId: "۰۰۱۲۳۴۵۶۷۸", phoneNumber: "+۹۸ ۹۱۲ ۱۲۳ ۴۵۶۷",
-      birthYear: "۱۳۷۰", birthMonth: "۱۲", birthDay: "۲۹", monthlyWorkingHours: "۱۷۶٫۵",
+      jobTitle: "پرستار رسمی", nationalId: "۰۰١۲۳۴۵۶۷۹", phoneNumber: "+۹۸ ۹۱۲ ۱۲۳ ۴۵۶۷",
+      birthYear: "۱۴۰۳", birthMonth: "۱۲", birthDay: "۳۰", monthlyWorkingHours: "۱۷۶٫۵",
       newPassword: password, confirmation: password,
     };
     for (const [key, value] of Object.entries({ ...defaults, ...fields })) data.set(key, value);
@@ -610,11 +610,20 @@ test("personnel creation requires Head Nurse authorization and validates submitt
   await asUser(manager.id, async () => {
     for (const [fields, expected] of [
       [{ firstName: "  " }, /نام را وارد کنید/],
+      [{ jobTitle: "" }, /سمت را از فهرست انتخاب کنید/],
+      [{ jobTitle: "پرستار بخش" }, /سمت را از فهرست انتخاب کنید/],
       [{ newPassword: "weak", confirmation: "weak" }, /شرایط فهرست/],
       [{ confirmation: "different" }, /مطابقت ندارد/],
       [{ birthMonth: "۱۳" }, /تاریخ تولد/],
+      [{ birthYear: "۱۴۰۴", birthMonth: "۱۲", birthDay: "۳۰" }, /تاریخ تولد/],
+      [{ birthYear: String(tehranJalaliDate().jy + 1), birthMonth: "1", birthDay: "1" }, /تاریخ تولد/],
       [{ phoneNumber: "123" }, /شماره تماس/],
-      [{ nationalId: "123" }, /کد ملی/],
+      [{ nationalId: "123" }, /کد ملی باید ۱۰ رقم باشد/],
+      [{ nationalId: "00123456790" }, /کد ملی باید ۱۰ رقم باشد/],
+      [{ nationalId: "001234567a" }, /کد ملی باید ۱۰ رقم باشد/],
+      [{ nationalId: "0012345678" }, /رقم کنترل کد ملی معتبر نیست/],
+      [{ nationalId: "۰۰۰۰۰۰۰۰۰۰" }, /۱۰ رقم یکسان/],
+      [{ nationalId: "١١١١١١١١١١" }, /۱۰ رقم یکسان/],
       [{ yearsOfExperience: "-1" }, /سابقهٔ کار/],
       [{ monthlyWorkingHours: "176.555" }, /ساعات موظفی/],
       [{ photo: "not a file" }, /فایل عکس/],
@@ -643,9 +652,9 @@ test("personnel creation hashes the password, fixes the role and rolls back dupl
   assert.equal(saved.profileImageUrl, null);
   assert.deepEqual(
     [saved.fullName, saved.jobTitle, saved.nationalId, saved.phoneNumber, saved.monthlyWorkingHours?.toString()],
-    ["مریم آزمایشی", "پرستار بخش", "0012345678", "09121234567", "176.5"],
+    ["مریم آزمایشی", "پرستار رسمی", "0012345679", "09121234567", "176.5"],
   );
-  assert.equal(saved.dateOfBirth?.toISOString(), jalaliDayToDatabaseDate(1370, 12, 29).toISOString());
+  assert.equal(saved.dateOfBirth?.toISOString(), jalaliDayToDatabaseDate(1403, 12, 30).toISOString());
   assert.equal(saved.nurse?.employeeNumber, prefix);
   assert.equal(saved.nurse?.isActive, true);
   assert.notEqual(saved.passwordHash, password);
