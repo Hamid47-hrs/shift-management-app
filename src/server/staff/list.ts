@@ -13,6 +13,7 @@ export async function listStaff(month: JalaliMonth = currentJalaliMonth()) {
       id: true,
       fullName: true,
       role: true,
+      jobTitle: true,
       professionalLicenseNumber: true,
       yearsOfExperience: true,
       monthlyWorkingHours: true,

@@ -13,6 +13,7 @@ export async function readOwnProfile() {
       firstName: true,
       lastName: true,
       role: true,
+      jobTitle: true,
       profileImageUrl: true,
       professionalLicenseNumber: true,
       nationalId: true,

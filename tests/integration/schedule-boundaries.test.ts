@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import test, { after, type TestContext } from "node:test";
+import sharp from "sharp";
 import { changeAssignment } from "../../src/app/assignment-actions";
 import { changeMessage, openMessage } from "../../src/app/messages/actions";
 import { reviewRequest, submitRequest } from "../../src/app/requests/actions";
 import { signIn } from "../../src/app/sign-in/actions";
-import { hashPassword } from "../../src/server/auth/password";
+import { createPersonnel } from "../../src/app/staff/new/actions";
+import { GET as getPersonnelPhoto } from "../../src/app/personal-information/photo/[userId]/route";
+import { maxPhotoBytes } from "../../src/features/staff/personnel-fields";
+import { hashPassword, verifyPassword } from "../../src/server/auth/password";
 import { startSession, endSession } from "../../src/server/auth/session";
 import { RequestCategory, type ShiftType } from "../../src/generated/prisma/enums";
 import { listRequests } from "../../src/server/requests/list";
@@ -569,4 +573,121 @@ test("staff directory counts only working assignments in the selected month and 
     assert.deepEqual(new Map(await at(followingMonth)), new Map([[active.userId, 2], [inactive.userId, 1]]));
     assert.deepEqual(invalidatedPaths, ["/", "/staff"]);
   });
+});
+
+async function personnelFixture(t: TestContext) {
+  const accounts = await requestAccounts(t);
+  const prefix = `new-personnel-${randomUUID()}`;
+  t.after(async () => {
+    const owned = { username: { startsWith: prefix } };
+    await db.$transaction([
+      db.nurse.deleteMany({ where: { user: owned } }),
+      db.user.deleteMany({ where: owned }),
+    ]);
+  });
+  const password = "Valid-staff-password1!";
+  const form = (fields: Record<string, string> = {}, photo?: File) => {
+    const data = new FormData();
+    const defaults = {
+      username: `${prefix}-staff`, employeeNumber: prefix, firstName: "مریم", lastName: "آزمایشی",
+      jobTitle: "پرستار بخش", nationalId: "۰۰۱۲۳۴۵۶۷۸", phoneNumber: "+۹۸ ۹۱۲ ۱۲۳ ۴۵۶۷",
+      birthYear: "۱۳۷۰", birthMonth: "۱۲", birthDay: "۲۹", monthlyWorkingHours: "۱۷۶٫۵",
+      newPassword: password, confirmation: password,
+    };
+    for (const [key, value] of Object.entries({ ...defaults, ...fields })) data.set(key, value);
+    if (photo) data.set("photo", photo);
+    return data;
+  };
+  return { ...accounts, prefix, password, form };
+}
+
+test("personnel creation requires Head Nurse authorization and validates submitted fields", async (t) => {
+  const { manager, staff, admin, prefix, form } = await personnelFixture(t);
+  assert.match((await withRequest(() => createPersonnel(form()))).error, /فقط برای سرپرستار/);
+  for (const user of [staff, admin]) {
+    assert.match((await asUser(user.id, () => createPersonnel(form()))).error, /فقط برای سرپرستار/);
+  }
+  await asUser(manager.id, async () => {
+    for (const [fields, expected] of [
+      [{ firstName: "  " }, /نام را وارد کنید/],
+      [{ newPassword: "weak", confirmation: "weak" }, /شرایط فهرست/],
+      [{ confirmation: "different" }, /مطابقت ندارد/],
+      [{ birthMonth: "۱۳" }, /تاریخ تولد/],
+      [{ phoneNumber: "123" }, /شماره تماس/],
+      [{ nationalId: "123" }, /کد ملی/],
+      [{ yearsOfExperience: "-1" }, /سابقهٔ کار/],
+      [{ monthlyWorkingHours: "176.555" }, /ساعات موظفی/],
+      [{ photo: "not a file" }, /فایل عکس/],
+    ] as const) {
+      assert.match((await createPersonnel(form(fields))).error, expected);
+    }
+  });
+  assert.equal(await db.user.count({ where: { username: { startsWith: prefix } } }), 0);
+});
+
+test("personnel creation hashes the password, fixes the role and rolls back duplicate identifiers", async (t) => {
+  const { manager, admin, prefix, password, form } = await personnelFixture(t);
+  const username = `${prefix}-staff`;
+  await withRequest(async ({ cookies, invalidatedPaths }) => {
+    await startSession(manager.id);
+    const cookie = cookies.get("shift_session");
+    await assert.rejects(createPersonnel(form({ role: "ADMIN", id: admin.id, profileImageUrl: "https://example.invalid/photo" })),
+      redirectTo("/staff?created=1"));
+    assert.deepEqual(invalidatedPaths, ["/staff", "/"]);
+    assert.deepEqual(cookies.get("shift_session"), cookie);
+  });
+
+  const saved = await db.user.findUniqueOrThrow({ where: { username }, include: { nurse: true } });
+  assert.equal(saved.role, "NURSE");
+  assert.notEqual(saved.id, admin.id);
+  assert.equal(saved.profileImageUrl, null);
+  assert.deepEqual(
+    [saved.fullName, saved.jobTitle, saved.nationalId, saved.phoneNumber, saved.monthlyWorkingHours?.toString()],
+    ["مریم آزمایشی", "پرستار بخش", "0012345678", "09121234567", "176.5"],
+  );
+  assert.equal(saved.dateOfBirth?.toISOString(), jalaliDayToDatabaseDate(1370, 12, 29).toISOString());
+  assert.equal(saved.nurse?.employeeNumber, prefix);
+  assert.equal(saved.nurse?.isActive, true);
+  assert.notEqual(saved.passwordHash, password);
+  assert.ok(await verifyPassword(password, saved.passwordHash));
+  assert.equal(await db.session.count({ where: { userId: saved.id } }), 0);
+
+  await asUser(manager.id, async () => {
+    assert.match((await createPersonnel(form({ employeeNumber: `${prefix}-other` }))).error, /قبلاً ثبت شده/);
+    assert.match((await createPersonnel(form({ username: `${prefix}-other` }))).error, /قبلاً ثبت شده/);
+  });
+  assert.equal(await db.user.count({ where: { username: { startsWith: prefix } } }), 1);
+  assert.equal(await db.nurse.count({ where: { employeeNumber: { startsWith: prefix } } }), 1);
+});
+
+test("personnel creation validates image bytes and serves persistent photos only to the owner or a Head Nurse", async (t) => {
+  const { manager, staff, admin, prefix, form } = await personnelFixture(t);
+  const png = await sharp({ create: { width: 800, height: 600, channels: 3, background: "#00635c" } }).png().toBuffer();
+  const file = (bytes: Uint8Array, type: string) => new File([new Uint8Array(bytes)], "photo", { type });
+  await asUser(manager.id, async () => {
+    assert.match((await createPersonnel(form({}, file(new Uint8Array(maxPhotoBytes + 1), "image/png")))).error, /حجم عکس/);
+    assert.match((await createPersonnel(form({}, file(png, "image/svg+xml")))).error, /JPEG/);
+    assert.match((await createPersonnel(form({}, file(png, "image/jpeg")))).error, /عکس معتبر نیست/);
+    assert.match((await createPersonnel(form({}, file(png.subarray(0, 32), "image/png")))).error, /عکس معتبر نیست/);
+    assert.equal(await db.user.count({ where: { username: { startsWith: prefix } } }), 0);
+    await assert.rejects(createPersonnel(form({}, file(png, "image/png"))), redirectTo("/staff?created=1"));
+    assert.match((await createPersonnel(form({ username: `${prefix}-other` }, file(png, "image/png")))).error, /قبلاً ثبت شده/);
+  });
+  const saved = await db.user.findUniqueOrThrow({ where: { username: `${prefix}-staff` }, include: { personnelPhoto: true } });
+  assert.equal(saved.profileImageUrl, `/personal-information/photo/${saved.id}`);
+  assert.ok(saved.personnelPhoto);
+  assert.equal(await db.user.count({ where: { username: { startsWith: prefix } } }), 1);
+  const get = () => getPersonnelPhoto(new Request("http://localhost" + saved.profileImageUrl), {
+    params: Promise.resolve({ userId: saved.id }),
+  });
+  assert.equal((await withRequest(get)).status, 404);
+  for (const user of [staff, admin]) assert.equal((await asUser(user.id, get)).status, 404);
+  for (const user of [manager, saved]) {
+    const response = await asUser(user.id, get);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    assert.equal(response.headers.get("content-type"), "image/webp");
+    const image = await sharp(Buffer.from(await response.arrayBuffer())).metadata();
+    assert.deepEqual([image.format, image.width, image.height], ["webp", 512, 384]);
+  }
 });

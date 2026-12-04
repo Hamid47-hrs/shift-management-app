@@ -26,7 +26,7 @@ export default async function PersonalInformationPage() {
   const fields = [
     { label: "نام", value: profile.firstName },
     { label: "نام خانوادگی", value: profile.lastName },
-    { label: "سمت", value: role },
+    { label: "سمت", value: profile.jobTitle?.trim() || role },
     { label: "کد نظام", value: profile.professionalLicenseNumber, ltr: true },
     { label: "کد ملی", value: profile.nationalId, ltr: true },
     { label: "تاریخ تولد (روز / ماه / سال)", value: profile.dateOfBirth ? formatBirthDate(profile.dateOfBirth) : null, ltr: true },

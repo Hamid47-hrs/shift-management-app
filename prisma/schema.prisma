@@ -42,6 +42,7 @@ model User {
   role                      UserRole
   firstName                 String?
   lastName                  String?
+  jobTitle                  String?
   profileImageUrl           String?
   professionalLicenseNumber String?
   nationalId                String?
@@ -53,10 +54,17 @@ model User {
   createdAt                 DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt                 DateTime       @default(now()) @updatedAt @db.Timestamptz(3)
   nurse                     Nurse?
+  personnelPhoto            PersonnelPhoto?
   sessions                  Session[]
   requests                  Request[]      @relation("RequestedBy")
   reviews                   Request[]      @relation("ReviewedBy")
   notifications             Notification[]
+}
+
+model PersonnelPhoto {
+  userId  String @id @db.Uuid
+  content Bytes
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Session {

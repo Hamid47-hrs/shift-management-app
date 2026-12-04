@@ -1,4 +1,5 @@
-import { CalendarPlus, Pencil, Trash2 } from "lucide-react";
+import { CalendarPlus, Pencil, Trash2, UserPlus } from "lucide-react";
+import Link from "next/link";
 import { Fragment } from "react";
 import { requesterRoleLabels } from "@/features/requests/request-fields";
 import { DashboardHeader } from "@/features/schedule/dashboard-header";
@@ -19,7 +20,8 @@ const actions = [
 ];
 
 export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
-  const selection = monthQuery.safeParse(await searchParams);
+  const params = await searchParams;
+  const selection = monthQuery.safeParse(params);
   const { user, month, people } = await listStaff(selection.data);
   const { label } = monthCalendar(month.year, month.month);
 
@@ -28,7 +30,11 @@ export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
       <a className="skip-link" href="#staff">رفتن به لیست پرسنل</a>
       <DashboardHeader name={user.fullName} role={requesterRoleLabels[user.role]} scheduleCurrent={false} staffCurrent />
       <main id="staff" className={`frame workspace ${styles.page}`}>
-        <div className="page-heading"><h1>لیست پرسنل</h1></div>
+        <div className="page-heading">
+          <h1>لیست پرسنل</h1>
+          <Link href="/staff/new" className="primary-button"><UserPlus size={18} aria-hidden />ثبت پرسنل جدید</Link>
+        </div>
+        {params.created === "1" && <p className="assignment-notice" role="status">پرسنل جدید با موفقیت ثبت شد.</p>}
         <section className="schedule-panel" aria-labelledby="schedule-month">
           <div className="schedule-toolbar">
             <MonthNavigation month={month} label={label} path="/staff" description="ماه محاسبهٔ شیفت‌ها" />
@@ -43,7 +49,7 @@ export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
                   return <tr key={person.id}>
                     <td>{persianNumber.format(index + 1)}</td>
                     <th scope="row">{person.fullName}</th>
-                    <td>{requesterRoleLabels[person.role]}</td>
+                    <td>{person.jobTitle?.trim() || requesterRoleLabels[person.role]}</td>
                     <td>{person.professionalLicenseNumber ? <bdi dir="ltr">{person.professionalLicenseNumber}</bdi> : "ثبت نشده"}</td>
                     <td>{person.yearsOfExperience === null ? "ثبت نشده" : persianNumber.format(person.yearsOfExperience)}</td>
                     <td>{person.monthlyWorkingHours === null ? "ثبت نشده" : persianNumber.format(person.monthlyWorkingHours.toNumber())}</td>
