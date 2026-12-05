@@ -15,6 +15,7 @@ import { RequestCategory, type ShiftType } from "../../src/generated/prisma/enum
 import { listRequests } from "../../src/server/requests/list";
 import { listMessages, notificationPreview } from "../../src/server/notifications/read";
 import { listStaff } from "../../src/server/staff/list";
+import { readPersonnelForEdit, updatePersonnel } from "../../src/server/staff/edit";
 import { readMonthlyRoster } from "../../src/server/schedule/month";
 import { database } from "../../src/server/db/connection";
 import { databaseUrlSchema } from "../../src/lib/config/database";
@@ -769,4 +770,136 @@ test("personnel creation validates image bytes and serves persistent photos only
     const image = await sharp(Buffer.from(await response.arrayBuffer())).metadata();
     assert.deepEqual([image.format, image.width, image.height], ["webp", 512, 384]);
   }
+});
+
+test("personnel editing requires a Head Nurse and handles missing and legacy records", async (t) => {
+  const { staff, otherStaff, manager, admin, form } = await personnelFixture(t);
+  const save = () => updatePersonnel(staff.id, staff.updatedAt, form());
+  const read = () => readPersonnelForEdit(staff.id);
+  await withRequest(async () => {
+    await assert.rejects(read(), redirectTo("/sign-in"));
+    assert.match((await save()).error, /فقط برای سرپرستار/);
+  });
+  for (const [person, home] of [[staff, "/requests"], [admin, "/"]] as const) {
+    await asUser(person.id, async () => {
+      await assert.rejects(read(), redirectTo(home));
+      assert.match((await save()).error, /فقط برای سرپرستار/);
+    });
+  }
+
+  await asUser(manager.id, async () => {
+    for (const id of [randomUUID(), "invalid"]) {
+      assert.equal(await readPersonnelForEdit(id), null);
+      assert.match((await updatePersonnel(id, staff.updatedAt, form())).error, /پیدا نشد/);
+    }
+    const original = await read();
+    assert.ok(original);
+    assert.deepEqual(original.values, {
+      firstName: "", lastName: "", jobTitle: "", professionalLicenseNumber: "", nationalId: "",
+      dateOfBirth: null, yearsOfExperience: "", monthlyWorkingHours: "", phoneNumber: "", homeAddress: "",
+      employeeNumber: null, photoUrl: null,
+    });
+    await assert.rejects(updatePersonnel(original.id, original.updatedAt, form({
+      id: otherStaff.id, userId: otherStaff.id, role: "ADMIN", isActive: "true",
+      username: "changed-username", newPassword: "different-password", passwordHash: "bad",
+    })), redirectTo("/staff?updated=1"));
+  });
+  const saved = await db.user.findUniqueOrThrow({ where: { id: staff.id }, include: { nurse: true } });
+  assert.equal(saved.fullName, "مریم آزمایشی");
+  assert.equal(saved.nurse, null);
+  assert.deepEqual([saved.role, saved.username, saved.passwordHash], [staff.role, staff.username, staff.passwordHash]);
+  assert.deepEqual(await db.user.findUniqueOrThrow({ where: { id: otherStaff.id } }), otherStaff);
+});
+
+test("personnel editing prefills fields and updates the existing profile and photo atomically", async (t) => {
+  const related: { scheduleId?: string; editedId?: string } = {};
+  t.after(async () => {
+    const { scheduleId, editedId } = related;
+    if (editedId) {
+      await db.notification.deleteMany({ where: { recipientId: editedId } });
+      await db.request.deleteMany({ where: { requesterId: editedId } });
+    }
+    if (scheduleId) {
+      await db.shiftAssignment.deleteMany({ where: { scheduleId } });
+      await db.shiftSchedule.delete({ where: { id: scheduleId } });
+    }
+  });
+  const { manager, prefix, form } = await personnelFixture(t);
+  const png = async (background: string) => new File([new Uint8Array(await sharp({
+    create: { width: 20, height: 20, channels: 3, background },
+  }).png().toBuffer())], "photo.png", { type: "image/png" });
+  const originalPhoto = await png("#00635c");
+  const replacement = await png("#9b2735");
+  const originalFields = { professionalLicenseNumber: "001", yearsOfExperience: "۷", homeAddress: "نشانی اول" };
+  const takenNumber = prefix + "-other";
+  await asUser(manager.id, async () => {
+    await assert.rejects(createPersonnel(form(originalFields, originalPhoto)), redirectTo("/staff?created=1"));
+    await assert.rejects(createPersonnel(form({
+      username: prefix + "-other", employeeNumber: takenNumber, professionalLicenseNumber: "002",
+    })), redirectTo("/staff?created=1"));
+  });
+  const account = await db.user.findUniqueOrThrow({ where: { username: prefix + "-staff" } });
+  related.editedId = account.id;
+  const nurse = await db.nurse.update({ where: { userId: account.id }, data: { isActive: false } });
+  const schedule = await db.shiftSchedule.create({ data: { year: 1516, month: 1 } });
+  related.scheduleId = schedule.id;
+  const assignment = await db.shiftAssignment.create({ data: {
+    nurseId: nurse.id, scheduleId: schedule.id, date: jalaliDayToDatabaseDate(1516, 1, 1), shiftType: "DAY",
+  } });
+  const request = await db.request.create({ data: {
+    requesterId: account.id, requesterName: account.fullName, requesterRole: account.role, category: "LEAVE", body: "درخواست آزمایشی",
+  } });
+  const notification = await db.notification.create({ data: {
+    recipientId: account.id, requestId: request.id, summary: "اعلان آزمایشی", body: "متن اعلان",
+  } });
+  await asUser(account.id, async () => {});
+  const session = await db.session.findFirstOrThrow({ where: { userId: account.id } });
+  const photo = await db.personnelPhoto.findUniqueOrThrow({ where: { userId: account.id } });
+
+  await asUser(manager.id, async () => {
+    const original = await readPersonnelForEdit(account.id);
+    assert.ok(original);
+    assert.deepEqual(original.values, {
+      firstName: "مریم", lastName: "آزمایشی", jobTitle: "پرستار رسمی", professionalLicenseNumber: "001",
+      nationalId: "0012345679", dateOfBirth: { year: 1403, month: 12, day: 30 }, yearsOfExperience: "7",
+      monthlyWorkingHours: "176.5", phoneNumber: "09121234567", homeAddress: "نشانی اول",
+      employeeNumber: prefix, photoUrl: account.profileImageUrl,
+    });
+    assert.match((await updatePersonnel(account.id, original.updatedAt, form({ jobTitle: "ناشناخته" }))).error, /سمت را از فهرست/);
+    assert.match((await updatePersonnel(account.id, original.updatedAt, form({ nationalId: "0012345678" }))).error, /رقم کنترل/);
+    assert.match((await updatePersonnel(account.id, original.updatedAt, form({ birthYear: "۱۴۰۴" }))).error, /تاریخ تولد/);
+    assert.match((await updatePersonnel(account.id, original.updatedAt, form({}, new File(["bad"], "photo.png", { type: "image/png" })))).error, /عکس معتبر نیست/);
+    assert.match((await updatePersonnel(account.id, original.updatedAt, form({
+      employeeNumber: takenNumber, firstName: "ثبت نشود",
+    }, replacement))).error, /شمارهٔ پرسنلی قبلاً ثبت شده/);
+    assert.deepEqual(await db.user.findUnique({ where: { id: account.id } }), account);
+    assert.deepEqual(await db.personnelPhoto.findUnique({ where: { userId: account.id } }), photo);
+
+    // National ID, phone, and license follow the existing non-unique schema.
+    const changes = { ...originalFields, firstName: "زهرا", lastName: "ویرایش", jobTitle: "پرستار شرکتی",
+      professionalLicenseNumber: "002", employeeNumber: prefix + "-edited" };
+    await assert.rejects(updatePersonnel(account.id, original.updatedAt, form(changes)), redirectTo("/staff?updated=1"));
+    const retained = await db.user.findUniqueOrThrow({ where: { id: account.id }, include: { nurse: true } });
+    assert.equal(retained.fullName, "زهرا ویرایش");
+    assert.equal(retained.jobTitle, "پرستار شرکتی");
+    assert.equal(retained.professionalLicenseNumber, "002");
+    assert.deepEqual([retained.nurse?.id, retained.nurse?.employeeNumber, retained.nurse?.isActive], [nurse.id, changes.employeeNumber, false]);
+    assert.equal(retained.profileImageUrl, account.profileImageUrl);
+    assert.deepEqual(await db.personnelPhoto.findUnique({ where: { userId: account.id } }), photo);
+    assert.match((await updatePersonnel(account.id, original.updatedAt, form(changes, replacement))).error, /اطلاعات پرسنل تغییر کرده است/);
+    await assert.rejects(updatePersonnel(account.id, retained.updatedAt, form(changes, replacement)), redirectTo("/staff?updated=1"));
+  });
+  const updated = await db.user.findUniqueOrThrow({ where: { id: account.id } });
+  assert.deepEqual([updated.username, updated.passwordHash, updated.role], [account.username, account.passwordHash, account.role]);
+  assert.equal(updated.profileImageUrl, account.profileImageUrl);
+  const updatedPhoto = await db.personnelPhoto.findUniqueOrThrow({ where: { userId: account.id } });
+  assert.notDeepEqual(updatedPhoto.content, photo.content);
+  const decoded = await sharp(updatedPhoto.content).metadata();
+  assert.deepEqual([decoded.format, decoded.width, decoded.height], ["webp", 20, 20]);
+  assert.deepEqual(await db.shiftAssignment.findUnique({ where: { id: assignment.id } }), assignment);
+  assert.deepEqual(await db.request.findUnique({ where: { id: request.id } }), request);
+  assert.deepEqual(await db.notification.findUnique({ where: { id: notification.id } }), notification);
+  assert.deepEqual(await db.session.findUnique({ where: { tokenHash: session.tokenHash } }), session);
+  assert.equal(await db.user.count({ where: { username: { startsWith: prefix } } }), 2);
+  assert.equal(await db.nurse.count({ where: { employeeNumber: { startsWith: prefix } } }), 2);
 });

@@ -72,7 +72,7 @@ const birthDate = z.object({ day: datePart, month: datePart, year: datePart })
     return z.NEVER;
   });
 
-export const personnelInput = z.object({
+export const personnelProfileInput = z.object({
   firstName: required("نام", 80),
   lastName: required("نام خانوادگی", 100),
   jobTitle: z.enum(jobTitles, { error: "سمت را از فهرست انتخاب کنید." }),
@@ -88,7 +88,29 @@ export const personnelInput = z.object({
     error: "شماره تماس معتبر نیست. شمارهٔ ۱۱ رقمی ایران یا شماره با پیش‌شمارهٔ ۹۸ را وارد کنید.",
   })).transform((value) => value || null),
   homeAddress: optional("نشانی منزل", 500),
+});
+
+export const employeeNumberInput = required("شمارهٔ پرسنلی", 64);
+
+export const personnelInput = personnelProfileInput.extend({
   username: required("نام کاربری", 128),
-  employeeNumber: required("شمارهٔ پرسنلی", 64),
+  employeeNumber: employeeNumberInput,
   password: newPasswordInput,
 });
+
+export function personnelProfileFields(form: FormData) {
+  return {
+    firstName: form.get("firstName"),
+    lastName: form.get("lastName"),
+    jobTitle: form.get("jobTitle") ?? "",
+    professionalLicenseNumber: form.get("professionalLicenseNumber") ?? "",
+    nationalId: form.get("nationalId") ?? "",
+    yearsOfExperience: form.get("yearsOfExperience") ?? "",
+    monthlyWorkingHours: form.get("monthlyWorkingHours") ?? "",
+    phoneNumber: form.get("phoneNumber") ?? "",
+    homeAddress: form.get("homeAddress") ?? "",
+    dateOfBirth: {
+      year: form.get("birthYear") ?? "", month: form.get("birthMonth") ?? "", day: form.get("birthDay") ?? "",
+    },
+  };
+}

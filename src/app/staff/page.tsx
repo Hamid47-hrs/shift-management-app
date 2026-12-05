@@ -1,6 +1,5 @@
 import { Pencil, Trash2, UserPlus } from "lucide-react";
 import Link from "next/link";
-import { Fragment } from "react";
 import { requesterRoleLabels } from "@/features/requests/request-fields";
 import { DashboardHeader } from "@/features/schedule/dashboard-header";
 import { MonthNavigation } from "@/features/schedule/month-navigation";
@@ -14,10 +13,6 @@ import styles from "./staff.module.css";
 export const metadata = { title: "لیست پرسنل | سامانه مدیریت شیفت" };
 
 const columns = ["ردیف", "نام و نام خانوادگی", "سمت", "کد نظام", "سابقه (سال)", "ساعات موظفی ماهانه", "تعداد شیفت کاری", "اقدامات"];
-const actions = [
-  { key: "edit", label: "ویرایش اطلاعات", Icon: Pencil },
-  { key: "delete", label: "حذف پرسنل", Icon: Trash2 },
-];
 
 export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
   const params = await searchParams;
@@ -35,6 +30,7 @@ export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
           <Link href="/staff/new" className="primary-button"><UserPlus size={18} aria-hidden />ثبت پرسنل جدید</Link>
         </div>
         {params.created === "1" && <p className="assignment-notice" role="status">پرسنل جدید با موفقیت ثبت شد.</p>}
+        {params.updated === "1" && <p className="assignment-notice" role="status">اطلاعات پرسنل با موفقیت ذخیره شد.</p>}
         <StaffShiftControls month={month}>
         <section className="schedule-panel" aria-labelledby="schedule-month">
           <div className="schedule-toolbar">
@@ -47,6 +43,8 @@ export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
               <tbody>
                 {people.map((person, index) => {
                   const overLimit = person.workingShifts > maxMonthlyWorkingShifts;
+                  const editTooltip = `staff-${person.id}-edit`;
+                  const deleteTooltip = `staff-${person.id}-delete`;
                   return <tr key={person.id}>
                     <td>{persianNumber.format(index + 1)}</td>
                     <th scope="row">{person.fullName}</th>
@@ -60,16 +58,16 @@ export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
                     </td>
                     <td><div className={styles.actions}>
                       <StaffShiftButton name={person.fullName} nurse={person.nurse} />
-                      {actions.map(({ key, label: actionLabel, Icon }) => {
-                        const tooltip = `staff-${person.id}-${key}`;
-                        return <Fragment key={key}>
-                          <button className={styles.action} type="button" aria-disabled="true"
-                            aria-label={`${actionLabel} برای ${person.fullName}`} aria-describedby={tooltip}>
-                            <Icon size={18} aria-hidden />
-                          </button>
-                          <span className={styles.tooltip} id={tooltip} role="tooltip">{actionLabel} · در دسترس نیست</span>
-                        </Fragment>;
-                      })}
+                      <Link href={`/staff/${person.id}/edit`} prefetch={false} className={styles.action}
+                        aria-label={`ویرایش اطلاعات برای ${person.fullName}`} aria-describedby={editTooltip}>
+                        <Pencil size={18} aria-hidden />
+                      </Link>
+                      <span className={styles.tooltip} id={editTooltip} role="tooltip">ویرایش اطلاعات</span>
+                      <button className={styles.action} type="button" aria-disabled="true"
+                        aria-label={`حذف پرسنل برای ${person.fullName}`} aria-describedby={deleteTooltip}>
+                        <Trash2 size={18} aria-hidden />
+                      </button>
+                      <span className={styles.tooltip} id={deleteTooltip} role="tooltip">حذف پرسنل · در دسترس نیست</span>
                     </div></td>
                   </tr>;
                 })}

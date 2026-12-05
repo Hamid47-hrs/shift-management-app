@@ -21,8 +21,11 @@ const calendar = {
 };
 const minDate = new DateObject({ calendar, year: MIN_JALAALI_YEAR, month: 1, day: 1 });
 
-export function BirthDatePicker({ disabled }: { disabled: boolean }) {
-  const [selected, setSelected] = useState<DateObject | null>(null);
+export function BirthDatePicker({ disabled, initialDate }: {
+  disabled: boolean;
+  initialDate?: { year: number; month: number; day: number } | null;
+}) {
+  const [selected, setSelected] = useState(() => initialDate ? new DateObject({ calendar, ...initialDate }) : null);
   const [today] = useState(() => {
     const { jy, jm, jd } = tehranJalaliDate();
     return new DateObject({ calendar, year: jy, month: jm, day: jd });
