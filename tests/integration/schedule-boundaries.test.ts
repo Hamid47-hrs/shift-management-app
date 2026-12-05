@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import test, { after, type TestContext } from "node:test";
 import sharp from "sharp";
-import { changeAssignment } from "../../src/app/assignment-actions";
+import { changeAssignment, changeStaffAssignment, readStaffAssignment } from "../../src/app/assignment-actions";
 import { changeMessage, openMessage } from "../../src/app/messages/actions";
 import { reviewRequest, submitRequest } from "../../src/app/requests/actions";
 import { signIn } from "../../src/app/sign-in/actions";
@@ -572,6 +572,76 @@ test("staff directory counts only working assignments in the selected month and 
     assert.deepEqual(await changeAssignment({ ...create, date: { ...create.date, month: "2", day: "2" }, shiftType: "DAY" }), { ok: true });
     assert.deepEqual(new Map(await at(followingMonth)), new Map([[active.userId, 2], [inactive.userId, 1]]));
     assert.deepEqual(invalidatedPaths, ["/", "/staff"]);
+  });
+});
+
+test("staff shift assignment creates and replaces in place using the observed revision", async (t) => {
+  const { year, manager, active, create } = await fixture(t, 1511);
+  const period = { year, month: 1 };
+  await withRequest(async ({ invalidatedPaths }) => {
+    await startSession(manager.id);
+    const row = (await listStaff(period)).people.find(({ id }) => id === active.userId);
+    assert.deepEqual(row?.nurse, { id: active.id, employeeNumber: active.employeeNumber, isActive: true });
+    assert.deepEqual(await readStaffAssignment(create), { ok: true, shift: null });
+    assert.equal(await db.shiftSchedule.count({ where: period }), 0);
+    assert.deepEqual(await changeStaffAssignment(create), { ok: true });
+
+    const inspected = await readStaffAssignment(create);
+    assert.ok(inspected.ok && inspected.shift);
+    const original = inspected.shift;
+    const replacement = { ...create, kind: "replace", id: original.id, revision: original.revision, shiftType: "DAY" };
+    const duplicate = await changeStaffAssignment({ ...create, shiftType: "EVENING" });
+    assert.ok(!duplicate.ok && duplicate.message.includes("شیفتی ثبت شده است"));
+    const wrongDate = await changeStaffAssignment({ ...replacement, date: { ...create.date, day: "2" } });
+    assert.ok(!wrongDate.ok && wrongDate.message.includes("شیفت تغییر کرده یا حذف شده است"));
+    const wrongNurse = await changeStaffAssignment({ ...replacement, nurseId: manager.id });
+    assert.ok(!wrongNurse.ok);
+    assert.deepEqual(await readStaffAssignment(create), inspected);
+
+    invalidatedPaths.length = 0;
+    assert.deepEqual(await changeStaffAssignment(replacement), { ok: true });
+    assert.deepEqual(invalidatedPaths, ["/", "/staff"]);
+    const stale = await changeStaffAssignment({ ...replacement, shiftType: "NIGHT" });
+    assert.ok(!stale.ok && stale.message.includes("شیفت تغییر کرده یا حذف شده است"));
+    assert.deepEqual(await readStaffAssignment(create), {
+      ok: true, shift: { id: original.id, revision: original.revision + 1, shiftType: "DAY" },
+    });
+    assert.equal((await listStaff(period)).people.find(({ id }) => id === active.userId)?.workingShifts, 1);
+    assert.equal(await db.shiftAssignment.count({ where: { nurseId: active.id } }), 1);
+  });
+});
+
+test("staff shift assignment rejects unauthorized sessions and inactive or missing nurses", async (t) => {
+  const { manager, active, inactive, create } = await fixture(t, 1512);
+  async function assertDenied() {
+    const read = await readStaffAssignment(create);
+    const write = await changeStaffAssignment(create);
+    assert.ok(!read.ok && read.message.includes("فقط برای سرپرستار"));
+    assert.deepEqual(write, read);
+  }
+  await withRequest(assertDenied);
+  await asUser(active.userId, assertDenied);
+  await asUser(manager.id, async () => {
+    await db.user.update({ where: { id: manager.id }, data: { role: "ADMIN" } });
+    await assertDenied();
+    await db.user.update({ where: { id: manager.id }, data: { role: "HEAD_NURSE" } });
+
+    for (const nurseId of [inactive.id, manager.id]) {
+      const command = { ...create, nurseId };
+      const read = await readStaffAssignment(command);
+      assert.ok(!read.ok && read.message.includes("پرستار فعال"));
+      assert.deepEqual(await changeStaffAssignment(command), read);
+    }
+    assert.deepEqual(await changeStaffAssignment(create), { ok: true });
+    const inspected = await readStaffAssignment(create);
+    assert.ok(inspected.ok && inspected.shift);
+    await db.nurse.update({ where: { id: active.id }, data: { isActive: false } });
+    const { id, revision } = inspected.shift;
+    const replacement = await changeStaffAssignment({ ...create, kind: "replace", id, revision, shiftType: "DAY" });
+    assert.ok(!replacement.ok && replacement.message.includes("پرستار فعال"));
+    const saved = await db.shiftAssignment.findUniqueOrThrow({ where: { id } });
+    assert.equal(saved.revision, revision);
+    assert.equal(saved.shiftType, "OFF");
   });
 });
 

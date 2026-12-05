@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Trash2, X } from "lucide-react";
 import { ShiftType } from "@/generated/prisma/enums";
-import { changeAssignment } from "@/app/assignment-actions";
+import { changeAssignment, changeStaffAssignment, readStaffAssignment } from "@/app/assignment-actions";
 import { monthNames, persianNumber } from "@/lib/calendar/jalali";
 import type { Roster, RosterShift } from "@/server/schedule/month";
 import { assignmentDate } from "./assignment-schema";
@@ -17,9 +17,16 @@ function dateLabel({ year, month, day }: DateParts) {
   return `${persianNumber.format(day)} ${monthNames[month - 1]} ${persianNumber.format(year)}`;
 }
 
-type Props = { roster: Roster; draft: AssignmentDraft; onClose: () => void; onSaved: (message: string) => void };
+export type AssignmentNurse = Pick<Roster[number], "id" | "name" | "employeeNumber" | "isActive">;
+type Props = {
+  roster: AssignmentNurse[];
+  draft: AssignmentDraft;
+  fromStaff?: boolean;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+};
 
-export function AssignmentDialog({ roster, draft, onClose, onSaved }: Props) {
+export function AssignmentDialog({ roster, draft, fromStaff = false, onClose, onSaved }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [nurseId, setNurseId] = useState(draft.nurseId);
   const [fields, setFields] = useState({
@@ -28,22 +35,45 @@ export function AssignmentDialog({ roster, draft, onClose, onSaved }: Props) {
     day: String(draft.date.day),
   });
   const [shiftType, setShiftType] = useState<ShiftType>(draft.shift?.shiftType ?? ShiftType.DAY);
-  const [step, setStep] = useState<"edit" | "move" | "delete">("edit");
+  const [step, setStep] = useState<"edit" | "move" | "delete" | "replace">("edit");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [snapshot, setSnapshot] = useState<{
+    fields: typeof fields;
+    nurseId: string;
+    attempt: number;
+    result: Awaited<ReturnType<typeof readStaffAssignment>>;
+  } | null>(null);
+  const [lookupAttempt, setLookupAttempt] = useState(0);
   const sourceName = roster.find((nurse) => nurse.id === draft.nurseId)?.name;
   const targetName = roster.find((nurse) => nurse.id === nurseId)?.name;
   const date = assignmentDate.safeParse(fields);
   const original = draft.shift;
+  const slot = snapshot?.fields === fields && snapshot.nurseId === nurseId && snapshot.attempt === lookupAttempt
+    ? snapshot.result : null;
+  const occupied = fromStaff && slot?.ok ? slot.shift : null;
+  const checkingSlot = fromStaff && date.success && !slot;
   const sourceLabel = `${sourceName}، ${dateLabel(draft.date)}`;
   const targetLabel = date.success ? `${targetName}، ${dateLabel(date.data)}` : "";
-  const title = step === "delete" ? "تأیید حذف شیفت" : step === "move" ? "تأیید انتقال شیفت" : original ? "ویرایش شیفت" : "تعریف شیفت جدید";
+  const title = step === "delete" ? "تأیید حذف شیفت" : step === "move" ? "تأیید انتقال شیفت"
+    : step === "replace" ? "تأیید جایگزینی شیفت" : original ? "ویرایش شیفت" : "تعریف شیفت جدید";
 
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
     return () => element?.close();
   }, []);
+
+  useEffect(() => {
+    if (!fromStaff || !assignmentDate.safeParse(fields).success) return;
+    let current = true;
+    function finish(result: Awaited<ReturnType<typeof readStaffAssignment>>) {
+      if (current) setSnapshot({ fields, nurseId, attempt: lookupAttempt, result });
+    }
+    void readStaffAssignment({ nurseId, date: fields }).then(finish,
+      () => finish({ ok: false, message: "بررسی شیفت ممکن نشد. دوباره تلاش کنید." }));
+    return () => { current = false; };
+  }, [fromStaff, fields, nurseId, lookupAttempt]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -54,6 +84,11 @@ export function AssignmentDialog({ roster, draft, onClose, onSaved }: Props) {
       setError("تاریخ شمسی معتبر نیست. سال، ماه و روز را بررسی کنید.");
       return;
     }
+    if (fromStaff && !slot?.ok) return;
+    if (step === "edit" && occupied) {
+      setStep("replace");
+      return;
+    }
     if (step === "edit" && original && date.success && (
       nurseId !== draft.nurseId || date.data.year !== draft.date.year ||
       date.data.month !== draft.date.month || date.data.day !== draft.date.day
@@ -61,16 +96,18 @@ export function AssignmentDialog({ roster, draft, onClose, onSaved }: Props) {
       setStep("move");
       return;
     }
-    const version = original && { id: original.id, revision: original.revision };
+    const existing = step === "replace" ? occupied : original;
+    const version = existing && { id: existing.id, revision: existing.revision };
     const command = deleting ? { kind: "delete", ...version } : {
-      kind: original ? "update" : "create", ...version, nurseId, date: fields, shiftType,
+      kind: step === "replace" ? "replace" : original ? "update" : "create", ...version, nurseId, date: fields, shiftType,
     };
     setPending(true);
     try {
-      const result = await changeAssignment(command);
+      const result = await (fromStaff ? changeStaffAssignment : changeAssignment)(command);
       if (!result.ok) {
         setError(result.message);
         setStep("edit");
+        if (fromStaff) setLookupAttempt((attempt) => attempt + 1);
         return;
       }
       onSaved(deleting ? "شیفت حذف شد." : `شیفت ${shiftStyles[shiftType].label} برای ${targetLabel} ثبت شد.`);
@@ -95,7 +132,10 @@ export function AssignmentDialog({ roster, draft, onClose, onSaved }: Props) {
               <option key={n.id} value={n.id}>{n.name} · {n.employeeNumber}{n.isActive ? "" : " · غیرفعال"}</option>)}
             </select>
           </div>
-          <AssignmentDateFields value={fields} onChange={setFields} />
+          <AssignmentDateFields value={fields} onChange={(next) => {
+            setFields(next);
+            if (fromStaff) setError("");
+          }} />
           <div className="form-field"><label htmlFor="assignment-type">نوع شیفت</label>
             <select id="assignment-type" value={shiftType} onChange={(e) => setShiftType(e.target.value as ShiftType)}>
             {Object.values(ShiftType).map((type) => <option key={type} value={type}>{shiftStyles[type].label} ({shiftStyles[type].symbol})</option>)}
@@ -103,11 +143,20 @@ export function AssignmentDialog({ roster, draft, onClose, onSaved }: Props) {
           </div>
         </fieldset> : <p className="confirmation" role="status">{step === "delete" && original
           ? `شیفت ${shiftStyles[original.shiftType].label} برای ${sourceLabel} حذف شود؟`
-          : `شیفت از ${sourceLabel} به ${targetLabel} با نوع «${shiftStyles[shiftType].label}» منتقل شود؟`}</p>}
+          : step === "replace" && occupied
+            ? `شیفت «${shiftStyles[occupied.shiftType].label}» برای ${targetLabel} با «${shiftStyles[shiftType].label}» جایگزین شود؟`
+            : `شیفت از ${sourceLabel} به ${targetLabel} با نوع «${shiftStyles[shiftType].label}» منتقل شود؟`}</p>}
+        {checkingSlot && <p role="status">در حال بررسی شیفت…</p>}
+        {step === "edit" && occupied && <p className="assignment-error" role="status">
+          برای این پرستار در تاریخ انتخاب‌شده شیفتی ثبت شده است. برای تغییر آن، جایگزینی را تأیید کنید.
+        </p>}
+        {slot?.ok === false && <p className="assignment-error" role="alert">{slot.message}</p>}
         {error && <p className="assignment-error" role="alert">{error}</p>}
         <footer>
-          <button className={step === "delete" ? "primary-button danger" : "primary-button"} type="submit" disabled={pending}>
-            {pending ? "در حال ثبت…" : step === "delete" ? "حذف قطعی شیفت" : step === "move" ? "تأیید انتقال" : "ذخیرهٔ شیفت"}
+          <button className={step === "delete" ? "primary-button danger" : "primary-button"} type="submit"
+            disabled={pending || (fromStaff && !slot?.ok)}>
+            {pending ? "در حال ثبت…" : step === "delete" ? "حذف قطعی شیفت" : step === "move" ? "تأیید انتقال"
+              : step === "replace" ? "تأیید جایگزینی" : "ذخیرهٔ شیفت"}
           </button>
           <button className="secondary-button" type="button" disabled={pending}
             onClick={() => step === "edit" ? onClose() : setStep("edit")}>{step === "edit" ? "انصراف" : "بازگشت"}</button>

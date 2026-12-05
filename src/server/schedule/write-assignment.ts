@@ -6,6 +6,7 @@ import { maxMonthlyWorkingShifts, workingShiftTypes } from "@/lib/config/schedul
 export class AssignmentConflict extends Error {}
 
 const staleMessage = "این شیفت تغییر کرده یا حذف شده است. شیفت را دوباره از جدول انتخاب کنید.";
+export const inactiveNurseMessage = "برای این شیفت یک پرستار فعال انتخاب کنید.";
 const dayMs = 86_400_000; // PostgreSQL DATE values are represented at midnight UTC.
 
 async function validateSchedule(
@@ -38,7 +39,7 @@ export async function writeAssignment(db: PrismaClient, command: AssignmentComma
   try {
     await db.$transaction(async (tx) => {
       const previous = command.kind === "create" ? null : await tx.shiftAssignment.findUnique({
-        where: { id: command.id, revision: command.revision }, select: { nurseId: true },
+        where: { id: command.id, revision: command.revision }, select: { nurseId: true, date: true },
       });
       if (command.kind !== "create" && !previous) throw new AssignmentConflict(staleMessage);
 
@@ -55,17 +56,22 @@ export async function writeAssignment(db: PrismaClient, command: AssignmentComma
         return;
       }
 
-      if (destinationId !== previous?.nurseId && !nurses.find((nurse) => nurse.id === destinationId)?.isActive) {
-        throw new AssignmentConflict("برای این شیفت یک پرستار فعال انتخاب کنید.");
+      const { year, month, day } = command.date;
+      const date = jalaliDayToDatabaseDate(year, month, day);
+      const replacing = command.kind === "replace";
+      if (replacing && (previous?.nurseId !== destinationId || previous?.date.getTime() !== date.getTime())) {
+        throw new AssignmentConflict(staleMessage);
+      }
+      if ((replacing || destinationId !== previous?.nurseId) && !nurses.find((nurse) => nurse.id === destinationId)?.isActive) {
+        throw new AssignmentConflict(inactiveNurseMessage);
       }
 
-      const { year, month, day } = command.date;
       const period = { year, month };
       await tx.shiftSchedule.createMany({ data: [period], skipDuplicates: true });
       const schedule = await tx.shiftSchedule.findUniqueOrThrow({ where: { year_month: period }, select: { id: true } });
       const data = {
         scheduleId: schedule.id,
-        date: jalaliDayToDatabaseDate(year, month, day),
+        date,
         nurseId: command.nurseId,
         shiftType: command.shiftType,
       };

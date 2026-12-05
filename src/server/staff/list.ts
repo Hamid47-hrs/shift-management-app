@@ -19,6 +19,9 @@ export async function listStaff(month: JalaliMonth = currentJalaliMonth()) {
       monthlyWorkingHours: true,
       nurse: {
         select: {
+          id: true,
+          isActive: true,
+          employeeNumber: true,
           _count: {
             select: {
               assignments: { where: { schedule: month, shiftType: { in: workingShiftTypes } } },
@@ -31,6 +34,10 @@ export async function listStaff(month: JalaliMonth = currentJalaliMonth()) {
   return {
     user,
     month,
-    people: people.map(({ nurse, ...person }) => ({ ...person, workingShifts: nurse?._count.assignments ?? 0 })),
+    people: people.map(({ nurse, ...person }) => ({
+      ...person,
+      nurse: nurse && { id: nurse.id, isActive: nurse.isActive, employeeNumber: nurse.employeeNumber },
+      workingShifts: nurse?._count.assignments ?? 0,
+    })),
   };
 }

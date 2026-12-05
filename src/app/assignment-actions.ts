@@ -1,20 +1,25 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { assignmentCommand } from "@/features/schedule/assignment-schema";
-import { canViewSchedule, currentUser } from "@/server/auth/session";
+import { assignmentCommand, assignmentSlot, staffAssignmentCommand } from "@/features/schedule/assignment-schema";
+import { jalaliDayToDatabaseDate } from "@/lib/calendar/jalali";
+import { canManageStaff, canViewSchedule, currentUser } from "@/server/auth/session";
 import { database } from "@/server/db/connection";
-import { AssignmentConflict, writeAssignment } from "@/server/schedule/write-assignment";
+import type { RosterShift } from "@/server/schedule/month";
+import { AssignmentConflict, inactiveNurseMessage, writeAssignment } from "@/server/schedule/write-assignment";
 
-type Result = { ok: true } | { ok: false; message: string };
+type Failure = { ok: false; message: string };
+type Result = { ok: true } | Failure;
+const staffDenied = "تعریف شیفت از لیست پرسنل فقط برای سرپرستار مجاز است.";
 
-export async function changeAssignment(input: unknown): Promise<Result> {
+async function saveAssignment(input: unknown, fromStaff: boolean): Promise<Result> {
   try {
     const user = await currentUser();
-    if (!user || !canViewSchedule(user.role)) {
-      return { ok: false, message: "برای مدیریت شیفت‌ها باید با حساب مجاز وارد شوید." };
+    const allowed = fromStaff ? canManageStaff : canViewSchedule;
+    if (!user || !allowed(user.role)) {
+      return { ok: false, message: fromStaff ? staffDenied : "برای مدیریت شیفت‌ها باید با حساب مجاز وارد شوید." };
     }
-    const parsed = assignmentCommand.safeParse(input);
+    const parsed = (fromStaff ? staffAssignmentCommand : assignmentCommand).safeParse(input);
     if (!parsed.success) return { ok: false, message: "پرستار، تاریخ شمسی و نوع شیفت را بررسی کنید." };
     await writeAssignment(database(), parsed.data);
   } catch (error) {
@@ -27,4 +32,36 @@ export async function changeAssignment(input: unknown): Promise<Result> {
   revalidatePath("/");
   revalidatePath("/staff");
   return { ok: true };
+}
+
+export async function changeAssignment(input: unknown) {
+  return saveAssignment(input, false);
+}
+
+export async function changeStaffAssignment(input: unknown) {
+  return saveAssignment(input, true);
+}
+
+export async function readStaffAssignment(input: unknown): Promise<{ ok: true; shift: RosterShift | null } | Failure> {
+  try {
+    const user = await currentUser();
+    if (!user || !canManageStaff(user.role)) return { ok: false, message: staffDenied };
+    const parsed = assignmentSlot.safeParse(input);
+    if (!parsed.success) return { ok: false, message: "پرستار و تاریخ شمسی را بررسی کنید." };
+    const { nurseId, date: { year, month, day } } = parsed.data;
+    const nurse = await database().nurse.findUnique({
+      where: { id: nurseId },
+      select: {
+        isActive: true,
+        assignments: {
+          where: { date: jalaliDayToDatabaseDate(year, month, day) },
+          select: { id: true, revision: true, shiftType: true },
+        },
+      },
+    });
+    if (!nurse?.isActive) return { ok: false, message: inactiveNurseMessage };
+    return { ok: true, shift: nurse.assignments[0] ?? null };
+  } catch {
+    return { ok: false, message: "بررسی شیفت ممکن نشد. دوباره تلاش کنید." };
+  }
 }

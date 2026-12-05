@@ -11,6 +11,7 @@
 .overLimit { color: #9b2735; font-weight: 740; }
 .actions { position: relative; display: inline-flex; align-items: center; gap: 5px; }
 .action { display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); cursor: default; }
+.action:not([aria-disabled="true"]) { cursor: pointer; }
 .action:hover, .action:focus-visible { background: #f3f7f5; }
 .tooltip { position: absolute; z-index: 2; inset-block-end: 100%; inset-inline-end: 0; padding: 4px 8px; border-radius: 6px; background: #123e40; color: white; font-size: 12px; visibility: hidden; pointer-events: none; }
 .action:is(:hover, :focus) + .tooltip { visibility: visible; }

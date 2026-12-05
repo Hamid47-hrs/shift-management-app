@@ -1,4 +1,4 @@
-import { CalendarPlus, Pencil, Trash2, UserPlus } from "lucide-react";
+import { Pencil, Trash2, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { Fragment } from "react";
 import { requesterRoleLabels } from "@/features/requests/request-fields";
@@ -8,13 +8,13 @@ import { monthCalendar, persianNumber } from "@/lib/calendar/jalali";
 import { monthQuery } from "@/lib/calendar/month-selection";
 import { maxMonthlyWorkingShifts } from "@/lib/config/schedule";
 import { listStaff } from "@/server/staff/list";
+import { StaffShiftButton, StaffShiftControls } from "./shift-controls";
 import styles from "./staff.module.css";
 
 export const metadata = { title: "لیست پرسنل | سامانه مدیریت شیفت" };
 
 const columns = ["ردیف", "نام و نام خانوادگی", "سمت", "کد نظام", "سابقه (سال)", "ساعات موظفی ماهانه", "تعداد شیفت کاری", "اقدامات"];
 const actions = [
-  { key: "shift", label: "تعریف شیفت", Icon: CalendarPlus },
   { key: "edit", label: "ویرایش اطلاعات", Icon: Pencil },
   { key: "delete", label: "حذف پرسنل", Icon: Trash2 },
 ];
@@ -35,6 +35,7 @@ export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
           <Link href="/staff/new" className="primary-button"><UserPlus size={18} aria-hidden />ثبت پرسنل جدید</Link>
         </div>
         {params.created === "1" && <p className="assignment-notice" role="status">پرسنل جدید با موفقیت ثبت شد.</p>}
+        <StaffShiftControls month={month}>
         <section className="schedule-panel" aria-labelledby="schedule-month">
           <div className="schedule-toolbar">
             <MonthNavigation month={month} label={label} path="/staff" description="ماه محاسبهٔ شیفت‌ها" />
@@ -58,6 +59,7 @@ export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
                       {overLimit && <span className="sr-only">، بیش از سقف ماهانه</span>}
                     </td>
                     <td><div className={styles.actions}>
+                      <StaffShiftButton name={person.fullName} nurse={person.nurse} />
                       {actions.map(({ key, label: actionLabel, Icon }) => {
                         const tooltip = `staff-${person.id}-${key}`;
                         return <Fragment key={key}>
@@ -75,6 +77,7 @@ export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
             </table>
           </div>
         </section>
+        </StaffShiftControls>
       </main>
     </>
   );
