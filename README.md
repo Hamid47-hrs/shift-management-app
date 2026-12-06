@@ -1,12 +1,12 @@
 # Shift Management App
 
-Shift Management App is a hospital scheduling application for nursing staff. The first release covers the Head Nurse’s monthly schedule. Nurses appear in rows and Jalali calendar days appear in columns. The interface is in Persian and reads right to left.
+Shift Management App is a hospital scheduling application for nursing staff. Head Nurses and Admins manage the monthly roster, while regular personnel can view their own shifts in a read-only calendar. The interface is in Persian and reads right to left.
 
 ## Project status
 
-The Persian RTL dashboard at `/` opens on the current Jalali month in Tehran. Head Nurses and Admins sign in at `/sign-in`. Each row shows the nurse’s employee number and daily assignments. Empty cells indicate an unassigned date, and a white dash indicates an explicitly assigned day off.
+The Persian RTL dashboard at `/` opens on the current Jalali month in Tehran. Head Nurses and Admins see the staff roster; NURSE accounts see only their own weekly calendar and monthly working-shift count. Each roster row shows the nurse’s employee number and daily assignments. Empty cells indicate an unassigned date, and a white dash indicates an explicitly assigned day off.
 
-Nurse self-service, dedicated Admin and Nurse dashboards, and leave or shift-change requests are planned for later releases.
+Nurses can navigate Jalali months and use the leave-request button to open the existing request workflow at `/requests?category=LEAVE`. Other users cannot view a Nurse’s personal dashboard.
 
 Use the arrows beside the month heading to move between schedules. A URL such as `/?year=1403&month=12` opens Esfand 1403, including after sign-in. Invalid or incomplete month links return to the current month.
 

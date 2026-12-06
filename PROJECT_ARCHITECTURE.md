@@ -2,7 +2,7 @@
 
 ## Scope and technology
 
-The first release provides a Persian, right-to-left Head Nurse dashboard for viewing and managing monthly nursing schedules. `HEAD_NURSE` and `ADMIN` accounts can use that dashboard. `NURSE` accounts are denied access to the dashboard and its schedule operations. Dedicated Admin and Nurse dashboards, leave requests, and shift-change requests belong to later releases.
+The application provides a Persian, right-to-left schedule dashboard for Head Nurses and Admins and a personal read-only shift dashboard for NURSE accounts. Schedule operations remain restricted to `HEAD_NURSE` and `ADMIN`; the personal dashboard resolves the signed-in Nurse’s profile server-side and only reads that Nurse’s assignments. Leave and shift-change requests use the separate request workflow.
 
 The scaffold uses Next.js 16 with App Router, React 19, strict TypeScript 6, Tailwind CSS 4 through PostCSS, and ESLint 10 with JavaScript, TypeScript, React Hooks, and Next.js Core Web Vitals rules. npm records the dependency tree in `package-lock.json`. Prisma 7 uses its PostgreSQL driver adapter for database access. Zod validates database and seed configuration.
 
@@ -13,9 +13,11 @@ src/
   app/                     Pages, layouts, and Server Actions
   components/ui/           Shared form, dialog, and feedback components
   features/schedule/       Schedule grid, month controls, search, and forms
+  features/nurse-dashboard/ Personal read-only Jalali shift calendar
   server/auth/             Sign-in, sessions, and authorization
   server/db/               Prisma client construction
   server/schedule/         Schedule rules and Prisma queries
+  server/nurse-dashboard/  Session-scoped personal shift reads
   lib/calendar/            Jalali conversion, month arithmetic, and formatting
   lib/config/              Validated environment and application settings
 prisma/                    Database schema, migrations, and seed script
@@ -26,6 +28,8 @@ tests/                     Unit and PostgreSQL integration tests
 The `@/` import alias resolves within `src`. Prisma generates client code under `src/generated/prisma`. Migration SQL is tracked in `prisma/migrations`, and the client is generated from the schema during checks and builds.
 
 The schedule page validates the Jalali `year` and `month` query parameters with Zod. The page and schedule service check the current session and role before loading the roster. A server-side Prisma query selects nurse identities and assignments for the displayed month. The client filters the loaded rows by name as the user types. Month totals are computed from the complete roster. Assignment forms submit to a Server Action that checks the current database role, validates the command with Zod, and revalidates the dashboard after a write or conflict.
+
+At `/`, a `NURSE` session receives a separate read-only weekly calendar. The personal schedule service accepts only a Jalali month, obtains the user from the live session, and queries assignments through that user’s Nurse profile. The rendered calendar aligns dates Saturday through Friday and uses the existing shift color definitions. The monthly count includes only `DAY`, `EVENING`, and `NIGHT` assignments. The leave-request action links to `/requests?category=LEAVE`.
 
 ## Data model
 

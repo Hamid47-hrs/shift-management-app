@@ -56,6 +56,10 @@ The workflow passed actionlint. All CI commands passed locally, including Prisma
 
 An isolated Compose build served the app on port `3001` and used a free host port for PostgreSQL because the development database occupied `5433`. The migration service exited successfully, both long-running services became healthy, and the seeded Head Nurse could view all three demo nurses. After `docker compose down` and `docker compose up --wait`, all nine assignments persisted and sign-in succeeded again. The first hosted CI run is pending configuration of a GitHub remote and a push.
 
+## Phase 10 Nurse dashboard
+
+Implemented the regular personnel dashboard at `/`. NURSE sessions see their own read-only weekly Jalali shift calendar, Tehran-local current date, and selected-month working-shift count. The dashboard reuses the existing month navigation and shift colors, and its leave button opens the existing leave-request workflow. Authorization and assignment filtering are enforced on the server using the live session identity.
+
 ## Delivery phases
 
 | Phase | Deliverable | Exit checks |
@@ -69,5 +73,6 @@ An isolated Compose build served the app on port `3001` and used a free host por
 | 7. Assignment management | Add the `تعریف شیفت جدید` button, Persian assignment forms, editing, deletion confirmation, and reassignment. | Verify durable create, update, delete, and move operations, duplicate rejection, and stale edit handling. |
 | 8. Tests and reliability | Complete service tests and verify database error handling and access boundaries, including direct Server Action access. | Run the unit and PostgreSQL integration suites, including monthly retrieval and role checks. |
 | 9. GitHub Actions and release checks | Add push and pull-request CI. Complete setup, migration, seeding, testing, and CI documentation. | Run the CI commands locally and verify the finished Compose workflow. Check hosted CI when a GitHub remote is configured. |
+| 10. Nurse dashboard | Add the authenticated NURSE-only personal shift calendar, month navigation, current-month count, and leave-request entry point. | Verify role gates, personal assignment isolation, monthly counts, Jalali week alignment, shift labels/colors, and read-only UI. |
 
 For each phase, run its checks, fix failures, review the changes, update the project documents, and make a focused local Git commit. Progress reports record completed work, verification results, and the remaining phases. Deployment requires configured infrastructure and credentials.

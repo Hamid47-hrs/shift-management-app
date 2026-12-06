@@ -338,7 +338,7 @@ test("staff sign-in creates a session and preserves schedule authorization", asy
     assert.equal(await signIn("", form), "نام کاربری یا گذرواژه درست نیست.");
     assert.equal(cookies.size, 0);
     form.set("password", password);
-    await assert.rejects(signIn("", form), redirectTo("/requests"));
+    await assert.rejects(signIn("", form), redirectTo("/"));
     assert.equal((await listRequests({})).user.id, staff.id);
     await assert.rejects(readMonthlyRoster(1405, 9), redirectTo("/sign-in"));
     assert.deepEqual(await changeAssignment({}), {
@@ -351,6 +351,12 @@ test("staff sign-in creates a session and preserves schedule authorization", asy
       await assert.rejects(signIn("", form), redirectTo("/"));
     });
   }
+  await withRequest(async () => {
+    form.set("username", staff.username);
+    form.set("year", "1405");
+    form.set("month", "9");
+    await assert.rejects(signIn("", form), redirectTo("/?year=1405&month=9"));
+  });
   await withRequest(async () => {
     form.set("username", manager.username);
     form.set("year", "1405");
@@ -526,7 +532,7 @@ test("notification details preserve unread state and explicit actions move messa
 test("staff directory requires a current Head Nurse session", async (t) => {
   const { staff, manager, admin } = await requestAccounts(t);
   await withRequest(() => assert.rejects(listStaff(), redirectTo("/sign-in")));
-  await asUser(staff.id, () => assert.rejects(listStaff(), redirectTo("/requests")));
+  await asUser(staff.id, () => assert.rejects(listStaff(), redirectTo("/")));
   await asUser(admin.id, () => assert.rejects(listStaff(), redirectTo("/")));
   await asUser(manager.id, async () => {
     const directory = await listStaff();
@@ -781,7 +787,7 @@ test("personnel editing requires a Head Nurse and handles missing and legacy rec
     await assert.rejects(read(), redirectTo("/sign-in"));
     assert.match((await save()).error, /فقط برای سرپرستار/);
   });
-  for (const [person, home] of [[staff, "/requests"], [admin, "/"]] as const) {
+  for (const [person, home] of [[staff, "/"], [admin, "/"]] as const) {
     await asUser(person.id, async () => {
       await assert.rejects(read(), redirectTo(home));
       assert.match((await save()).error, /فقط برای سرپرستار/);

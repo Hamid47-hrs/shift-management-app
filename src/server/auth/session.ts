@@ -19,7 +19,7 @@ export function canManageStaff(role: UserRole) {
 }
 
 export function signedInPath(role: UserRole, month?: JalaliMonth) {
-  if (role === UserRole.NURSE) return "/requests";
+  if (role === UserRole.NURSE) return month ? monthHref(month) : "/";
   if (canViewSchedule(role)) return month ? monthHref(month) : "/";
   return null;
 }

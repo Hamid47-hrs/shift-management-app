@@ -118,6 +118,6 @@ test("password changes reject weak, mismatched or incorrect credentials and revo
 
   await withRequest(async () => {
     assert.equal(await signIn("", form({ username: nurse.username, password: oldPassword })), "نام کاربری یا گذرواژه درست نیست.");
-    await assert.rejects(signIn("", form({ username: nurse.username, password: newPassword })), redirectTo("/requests"));
+    await assert.rejects(signIn("", form({ username: nurse.username, password: newPassword })), redirectTo("/"));
   });
 });
