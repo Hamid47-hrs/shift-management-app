@@ -16,6 +16,7 @@ import { listRequests } from "../../src/server/requests/list";
 import { listMessages, notificationPreview } from "../../src/server/notifications/read";
 import { listStaff } from "../../src/server/staff/list";
 import { readPersonnelForEdit, updatePersonnel } from "../../src/server/staff/edit";
+import { deletePersonnel } from "../../src/server/staff/delete";
 import { readMonthlyRoster } from "../../src/server/schedule/month";
 import { database } from "../../src/server/db/connection";
 import { databaseUrlSchema } from "../../src/lib/config/database";
@@ -809,6 +810,110 @@ test("personnel editing requires a Head Nurse and handles missing and legacy rec
   assert.equal(saved.nurse, null);
   assert.deepEqual([saved.role, saved.username, saved.passwordHash], [staff.role, staff.username, staff.passwordHash]);
   assert.deepEqual(await db.user.findUniqueOrThrow({ where: { id: otherStaff.id } }), otherStaff);
+});
+
+test("permanent personnel deletion is Head Nurse-only and removes only target-dependent records", async (t) => {
+  const { staff, otherStaff, manager, otherManager, admin, prefix } = await personnelFixture(t);
+  const schedule = await db.shiftSchedule.create({ data: { year: 1517, month: 1 } });
+  const nurse = await db.nurse.create({
+    data: { userId: staff.id, employeeNumber: `${prefix}-delete`, isActive: true },
+  });
+  await db.personnelPhoto.create({ data: { userId: staff.id, content: Buffer.from("deleted-photo") } });
+  const assignment = await db.shiftAssignment.create({
+    data: {
+      scheduleId: schedule.id,
+      nurseId: nurse.id,
+      date: jalaliDayToDatabaseDate(1517, 1, 1),
+      shiftType: "DAY",
+    },
+  });
+  const targetRequest = await db.request.create({
+    data: {
+      requesterId: staff.id,
+      requesterName: staff.fullName,
+      requesterRole: staff.role,
+      reviewerId: otherManager.id,
+      category: "LEAVE",
+      body: "حذف شود",
+    },
+  });
+  const targetNotification = await db.notification.create({
+    data: {
+      recipientId: staff.id,
+      requestId: targetRequest.id,
+      summary: "اعلان حذف‌شده",
+      body: "این اعلان باید حذف شود.",
+    },
+  });
+  const unrelatedRequest = await db.request.create({
+    data: {
+      requesterId: otherStaff.id,
+      requesterName: otherStaff.fullName,
+      requesterRole: otherStaff.role,
+      reviewerId: staff.id,
+      category: "SHIFT_SWAP",
+      body: "نباید حذف شود",
+    },
+  });
+  const unrelatedNotification = await db.notification.create({
+    data: {
+      recipientId: otherStaff.id,
+      requestId: unrelatedRequest.id,
+      summary: "اعلان مرتبط",
+      body: "این اعلان حفظ شود.",
+    },
+  });
+  await asUser(staff.id, async () => {});
+  const targetSession = await db.session.findFirstOrThrow({ where: { userId: staff.id } });
+
+  t.after(async () => {
+    await db.notification.deleteMany({
+      where: { OR: [{ id: targetNotification.id }, { id: unrelatedNotification.id }] },
+    });
+    await db.shiftAssignment.deleteMany({ where: { id: assignment.id } });
+    await db.request.deleteMany({ where: { id: { in: [targetRequest.id, unrelatedRequest.id] } } });
+    await db.nurse.deleteMany({ where: { id: nurse.id } });
+    await db.user.deleteMany({ where: { id: { in: [staff.id, otherStaff.id, manager.id, otherManager.id, admin.id] } } });
+    await db.shiftSchedule.deleteMany({ where: { id: schedule.id, assignments: { none: {} } } });
+  });
+
+  assert.equal((await withRequest(() => deletePersonnel(staff.id))).ok, false);
+  for (const user of [staff, admin]) {
+    assert.equal(await asUser(user.id, async () => {
+      const result = await deletePersonnel(staff.id);
+      return result.ok;
+    }), false);
+  }
+  await asUser(manager.id, async () => {
+    const missing = await deletePersonnel(randomUUID());
+    if (missing.ok) assert.fail("missing personnel unexpectedly deleted");
+    assert.match(missing.error, /پیدا نشد/);
+    for (const [id, pattern] of [
+      [manager.id, /قابل حذف نیست/],
+      [admin.id, /حفاظت‌شده/],
+      [otherManager.id, /حفاظت‌شده/],
+    ] as const) {
+      const result = await deletePersonnel(id);
+      if (result.ok) assert.fail("protected personnel unexpectedly deleted");
+      assert.match(result.error, pattern);
+    }
+  });
+
+  await asUser(manager.id, async () => {
+    assert.equal((await deletePersonnel(staff.id)).ok, true);
+  });
+  assert.equal(await db.user.findUnique({ where: { id: staff.id } }), null);
+  assert.equal(await db.nurse.findUnique({ where: { id: nurse.id } }), null);
+  assert.equal(await db.shiftAssignment.findUnique({ where: { id: assignment.id } }), null);
+  assert.equal(await db.request.findUnique({ where: { id: targetRequest.id } }), null);
+  assert.equal(await db.notification.findUnique({ where: { id: targetNotification.id } }), null);
+  assert.equal(await db.session.findUnique({ where: { tokenHash: targetSession.tokenHash } }), null);
+  assert.equal(await db.personnelPhoto.findUnique({ where: { userId: staff.id } }), null);
+
+  assert.ok(await db.user.findUnique({ where: { id: otherStaff.id } }));
+  assert.ok(await db.request.findUnique({ where: { id: unrelatedRequest.id } }));
+  assert.ok(await db.notification.findUnique({ where: { id: unrelatedNotification.id } }));
+  assert.equal((await db.request.findUniqueOrThrow({ where: { id: unrelatedRequest.id } })).reviewerId, null);
 });
 
 test("personnel editing prefills fields and updates the existing profile and photo atomically", async (t) => {

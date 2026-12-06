@@ -1,4 +1,4 @@
-import { Pencil, Trash2, UserPlus } from "lucide-react";
+import { Pencil, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { requesterRoleLabels } from "@/features/requests/request-fields";
 import { DashboardHeader } from "@/features/schedule/dashboard-header";
@@ -7,7 +7,7 @@ import { monthCalendar, persianNumber } from "@/lib/calendar/jalali";
 import { monthQuery } from "@/lib/calendar/month-selection";
 import { maxMonthlyWorkingShifts } from "@/lib/config/schedule";
 import { listStaff } from "@/server/staff/list";
-import { StaffShiftButton, StaffShiftControls } from "./shift-controls";
+import { StaffDeleteButton, StaffShiftButton, StaffShiftControls } from "./shift-controls";
 import styles from "./staff.module.css";
 
 export const metadata = { title: "لیست پرسنل | سامانه مدیریت شیفت" };
@@ -31,6 +31,7 @@ export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
         </div>
         {params.created === "1" && <p className="assignment-notice" role="status">پرسنل جدید با موفقیت ثبت شد.</p>}
         {params.updated === "1" && <p className="assignment-notice" role="status">اطلاعات پرسنل با موفقیت ذخیره شد.</p>}
+        {params.deleted === "1" && <p className="assignment-notice" role="status">پرسنل به‌طور دائم حذف شد.</p>}
         <StaffShiftControls month={month}>
         <section className="schedule-panel" aria-labelledby="schedule-month">
           <div className="schedule-toolbar">
@@ -44,7 +45,6 @@ export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
                 {people.map((person, index) => {
                   const overLimit = person.workingShifts > maxMonthlyWorkingShifts;
                   const editTooltip = `staff-${person.id}-edit`;
-                  const deleteTooltip = `staff-${person.id}-delete`;
                   return <tr key={person.id}>
                     <td>{persianNumber.format(index + 1)}</td>
                     <th scope="row">{person.fullName}</th>
@@ -63,11 +63,7 @@ export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
                         <Pencil size={18} aria-hidden />
                       </Link>
                       <span className={styles.tooltip} id={editTooltip} role="tooltip">ویرایش اطلاعات</span>
-                      <button className={styles.action} type="button" aria-disabled="true"
-                        aria-label={`حذف پرسنل برای ${person.fullName}`} aria-describedby={deleteTooltip}>
-                        <Trash2 size={18} aria-hidden />
-                      </button>
-                      <span className={styles.tooltip} id={deleteTooltip} role="tooltip">حذف پرسنل · در دسترس نیست</span>
+                      <StaffDeleteButton id={person.id} name={person.fullName} protectedPerson={person.role !== "NURSE"} />
                     </div></td>
                   </tr>;
                 })}
