@@ -54,7 +54,6 @@ export function PersonalDashboard({
                             {shift && (
                               <div className={styles.shift}>
                                 <span aria-hidden="true" className={`shift-badge ${shift.className}`}>{shift.symbol}</span>
-                                <span>{shift.text}</span>
                               </div>
                             )}
                           </div>

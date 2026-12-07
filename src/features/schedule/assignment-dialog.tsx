@@ -86,6 +86,10 @@ export function AssignmentDialog({ roster, draft, fromStaff = false, onClose, on
     }
     if (fromStaff && !slot?.ok) return;
     if (step === "edit" && occupied) {
+      if (occupied.isNightRestDay) {
+        setError("روز تعطیل پس از شیفت شب تا زمانی که شیفت شب برقرار است، قابل تغییر یا جایگزینی نیست.");
+        return;
+      }
       setStep("replace");
       return;
     }
@@ -148,13 +152,15 @@ export function AssignmentDialog({ roster, draft, fromStaff = false, onClose, on
             : `شیفت از ${sourceLabel} به ${targetLabel} با نوع «${shiftStyles[shiftType].label}» منتقل شود؟`}</p>}
         {checkingSlot && <p role="status">در حال بررسی شیفت…</p>}
         {step === "edit" && occupied && <p className="assignment-error" role="status">
-          برای این پرستار در تاریخ انتخاب‌شده شیفتی ثبت شده است. برای تغییر آن، جایگزینی را تأیید کنید.
+          {occupied.isNightRestDay
+            ? "روز تعطیل پس از شیفت شب تا زمانی که شیفت شب برقرار است، قابل تغییر یا جایگزینی نیست."
+            : "برای این پرستار در تاریخ انتخاب‌شده شیفتی ثبت شده است. برای تغییر آن، جایگزینی را تأیید کنید."}
         </p>}
         {slot?.ok === false && <p className="assignment-error" role="alert">{slot.message}</p>}
         {error && <p className="assignment-error" role="alert">{error}</p>}
         <footer>
           <button className={step === "delete" ? "primary-button danger" : "primary-button"} type="submit"
-            disabled={pending || (fromStaff && !slot?.ok)}>
+            disabled={pending || (fromStaff && (!slot?.ok || occupied?.isNightRestDay))}>
             {pending ? "در حال ثبت…" : step === "delete" ? "حذف قطعی شیفت" : step === "move" ? "تأیید انتقال"
               : step === "replace" ? "تأیید جایگزینی" : "ذخیرهٔ شیفت"}
           </button>

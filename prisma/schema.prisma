@@ -100,16 +100,20 @@ model ShiftSchedule {
 }
 
 model ShiftAssignment {
-  id         String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  scheduleId String        @db.Uuid
-  nurseId    String        @db.Uuid
-  date       DateTime      @db.Date
-  shiftType  ShiftType
-  revision   Int           @default(0)
-  createdAt  DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt  DateTime      @default(now()) @updatedAt @db.Timestamptz(3)
-  schedule   ShiftSchedule @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
-  nurse      Nurse         @relation(fields: [nurseId], references: [id], onDelete: Restrict)
+  id                  String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  scheduleId          String           @db.Uuid
+  nurseId             String           @db.Uuid
+  date                DateTime         @db.Date
+  shiftType           ShiftType
+  revision            Int              @default(0)
+  nightRestForId      String?          @unique @db.Uuid
+  isGeneratedNightRest Boolean         @default(false)
+  createdAt           DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime         @default(now()) @updatedAt @db.Timestamptz(3)
+  schedule            ShiftSchedule    @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
+  nurse               Nurse            @relation(fields: [nurseId], references: [id], onDelete: Restrict)
+  nightRestFor        ShiftAssignment? @relation("NightRest", fields: [nightRestForId], references: [id], onDelete: NoAction)
+  generatedRest       ShiftAssignment? @relation("NightRest")
 
   @@unique([nurseId, date])
   @@index([scheduleId, date])

@@ -39,7 +39,7 @@ At `/`, a `NURSE` session receives a separate read-only weekly calendar. The per
 | `Session` | SHA-256 `tokenHash` primary key, foreign key `userId`, and indexed `expiresAt`. Deleting a user cascades to their sessions. |
 | `Nurse` | `id`, unique foreign key `userId`, unique `employeeNumber`, `isActive`, `createdAt`, `updatedAt`. A nurse can have many assignments. |
 | `ShiftSchedule` | `id`, Jalali `year`, Jalali `month`, `createdAt`, `updatedAt`. The pair `(year, month)` is unique. |
-| `ShiftAssignment` | `id`, foreign keys `scheduleId` and `nurseId`, `date`, `shiftType`, `revision`, `createdAt`, `updatedAt`. Each `(nurseId, date)` is unique across schedules. Index `(scheduleId, date)` supports monthly retrieval. |
+| `ShiftAssignment` | `id`, foreign keys `scheduleId` and `nurseId`, `date`, `shiftType`, `revision`, optional self-reference `nightRestForId`, `isGeneratedNightRest`, `createdAt`, `updatedAt`. Each `(nurseId, date)` and each `nightRestForId` is unique. Index `(scheduleId, date)` supports monthly retrieval. |
 
 Prisma enums define the roles `ADMIN`, `HEAD_NURSE`, and `NURSE`, and the shift types `DAY`, `EVENING`, `NIGHT`, `OFF`, and `LEAVE`. Assignment dates use PostgreSQL `DATE` with Gregorian calendar values. Audit timestamps use `timestamptz` and represent UTC instants. The initial SQL migration restricts schedule months to `1`–`12`, enforces nonnegative assignment revisions, and prevents deletion of records referenced by assignments. Future leave and shift-change request models can reference users, nurses, and assignments through foreign keys.
 
@@ -51,7 +51,8 @@ Username-based sign-in validates credentials on the server and verifies the seed
 - The grid shows every day of the selected month, with Persian weekday and date headers. The nurse column stays visible during horizontal scrolling. Live search matches names case-insensitively where applicable and normalizes common Persian and Arabic character variants.
 - All nurses appear in the grid, including inactive nurses whose schedules may need to be reviewed. New assignments and moves to another nurse require an active destination nurse. Existing assignments remain editable.
 - The first assignment creates its monthly schedule in the same transaction. The service derives the schedule month from the assignment date. A reassignment across months updates the date and schedule together. Duplicate destinations produce a conflict, and revision checks detect stale edits and deletions.
-- New and reassigned shifts take a shared lock on the destination nurse while verifying active status. Each update checks the submitted revision in its write predicate and increments it atomically. Deletion also checks the revision.
+- Assignment writes lock affected nurse rows in a consistent order, serializing dependent writes and monthly-limit checks. Each update checks the submitted revision in its write predicate and increments it atomically. Deletion also checks the revision.
+- A `NIGHT` assignment creates a linked `OFF` row on the following calendar date. Generated rest rows are deleted when their NIGHT is changed, moved, or deleted; a pre-existing manual OFF row is linked while protected and released without deletion. The following OFF cannot be edited or deleted while its NIGHT remains, and NIGHT assignments require two complete days between them.
 - Deletion requires explicit confirmation. Validation and conflict messages appear in Persian. The grid has loading, empty, and error states.
 
 | Shift | Symbol | Background |
@@ -60,9 +61,9 @@ Username-based sign-in validates credentials on the server and verifies the seed
 | `EVENING` | E | Yellow |
 | `NIGHT` | N | Red |
 | `OFF` | - | White |
-| `LEAVE` | × | Gray |
+| `LEAVE` | X | Gray |
 
-A missing assignment and `OFF` both count as a day without a scheduled shift. Missing assignments appear as empty cells. An explicit `OFF` appears as a white `-` cell and can be edited or deleted like any other assignment.
+A missing assignment and `OFF` both count as a day without a scheduled shift. Missing assignments appear as empty cells. An ordinary explicit `OFF` appears as a white `-` cell and can be edited or deleted; an OFF linked to a preceding NIGHT is displayed but locked.
 
 ## Runtime and verification
 

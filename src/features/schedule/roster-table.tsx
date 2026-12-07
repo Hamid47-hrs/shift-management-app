@@ -55,11 +55,12 @@ export function RosterTable({ roster, calendar, todayKey, pending, onChangeShift
                   const cellLabel = `${nurse.name}، ${persianNumber.format(day.number)} ${calendar.label}`;
                   const actionLabel = shift ? `تغییر شیفت ${shiftStyles[shift.shiftType].label} به ${shiftStyles[next].label}` : "ثبت شیفت روز";
                   return <td key={day.key} data-today={day.key === todayKey || undefined} data-friday={day.friday || undefined}>
-                    {shift || nurse.isActive ? <button type="button" className="cell-action" disabled={pending}
+                    {shift?.isNightRestDay ? <ShiftBadge type={shift.shiftType} />
+                      : shift || nurse.isActive ? <button type="button" className="cell-action" disabled={pending}
                       aria-label={`${actionLabel}، ${cellLabel}`} title={actionLabel} onClick={() => onChangeShift(draft, next)}>
                       {shift ? <ShiftBadge type={shift.shiftType} /> : <span className="sr-only">ثبت نشده</span>}
                     </button> : <span className="sr-only">ثبت نشده</span>}
-                    {shift && <button type="button" className="cell-edit" disabled={pending}
+                    {shift && !shift.isNightRestDay && <button type="button" className="cell-edit" disabled={pending}
                       aria-label={`ویرایش شیفت، ${cellLabel}`} title="ویرایش، انتقال یا حذف شیفت" onClick={() => onEdit(draft)}>
                       <Pencil size={14} aria-hidden />
                     </button>}

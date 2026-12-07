@@ -12,7 +12,7 @@ Use the arrows beside the month heading to move between schedules. A URL such as
 
 Type part of a nurse’s name to filter the table immediately. Search recognizes common Persian and Arabic letter variants, diacritics, and spacing. The summary counts describe the full selected month. Clearing the field restores the full roster.
 
-Click an active nurse’s empty cell to assign `DAY`. Each click on an assigned cell advances one step through `DAY → EVENING → NIGHT → OFF → LEAVE → DAY`. The badge updates after the server accepts the change. If a scheduling rule blocks it, the roster shows the reason in Persian.
+Click an active nurse’s empty cell to assign `DAY`. Each click on an assigned cell advances one step through `DAY → EVENING → NIGHT → OFF → LEAVE → DAY`. Assigning `NIGHT` also creates a locked `OFF` assignment for the following date; changing, moving, or deleting that `NIGHT` releases the associated rest day. At least two complete days must separate NIGHT shifts. The badge updates after the server accepts the change. If a scheduling rule blocks it, the roster shows the reason in Persian.
 
 Use **تعریف شیفت جدید** to choose the initial shift type, nurse, and date. The pencil button in an assigned cell opens the full editor. Moves show the source and destination for confirmation. Deletions also require confirmation and leave the cell unassigned.
 

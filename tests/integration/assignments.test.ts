@@ -59,7 +59,7 @@ test("assignment writes persist atomically and preserve other editors’ changes
     await assert.rejects(writeAssignment(db, moved), AssignmentConflict);
     await writeAssignment(db, { ...remove, revision: 2 });
     assert.equal(await db.shiftAssignment.findUnique({ where: { id: before.id } }), null);
-    assert.equal(await db.shiftAssignment.count({ where: { nurseId: nurseIds[1] } }), 1);
+    assert.equal(await db.shiftAssignment.count({ where: { nurseId: nurseIds[1] } }), 2);
   } finally {
     await db.shiftAssignment.deleteMany({ where: { nurseId: { in: nurseIds } } });
     await db.shiftSchedule.deleteMany({ where: { year, month: { in: months }, assignments: { none: {} } } });

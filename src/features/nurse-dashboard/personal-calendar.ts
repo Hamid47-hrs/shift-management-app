@@ -33,12 +33,6 @@ export function buildPersonalWeeks(days: readonly PersonalCalendarDay[]) {
 }
 
 export function personalShiftPresentation(type: ShiftType) {
-  const { label, symbol } = shiftStyles[type];
-  const name = type === "OFF" ? "تعطیل" : label;
-  return {
-    name,
-    text: type === "OFF" || type === "LEAVE" ? name : `${name} (${symbol})`,
-    symbol,
-    className: shiftStyles[type].className,
-  };
+  const { symbol, className } = shiftStyles[type];
+  return { symbol, className };
 }

@@ -38,16 +38,15 @@ test("personal calendar aligns every Jalali date Saturday through Friday exactly
 
 test("personal calendar displays each shift using the shared shift colors and labels", () => {
   const expected = [
-    { type: "DAY", text: "روز (D)", className: "shift-day" },
-    { type: "EVENING", text: "عصر (E)", className: "shift-evening" },
-    { type: "NIGHT", text: "شب (N)", className: "shift-night" },
-    { type: "OFF", text: "تعطیل", className: "shift-off" },
-    { type: "LEAVE", text: "مرخصی", className: "shift-leave" },
+    { type: "DAY", symbol: "D", className: "shift-day" },
+    { type: "EVENING", symbol: "E", className: "shift-evening" },
+    { type: "NIGHT", symbol: "N", className: "shift-night" },
+    { type: "OFF", symbol: "-", className: "shift-off" },
+    { type: "LEAVE", symbol: "X", className: "shift-leave" },
   ] as const;
-  for (const { type, text, className } of expected) {
+  for (const { type, symbol, className } of expected) {
     const display = personalShiftPresentation(type);
-    assert.equal(display.text, text);
-    assert.equal(display.className, className);
+    assert.deepEqual(display, { symbol, className });
     assert.equal(display.className, shiftStyles[type].className);
   }
 });

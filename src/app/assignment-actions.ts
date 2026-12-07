@@ -49,18 +49,32 @@ export async function readStaffAssignment(input: unknown): Promise<{ ok: true; s
     const parsed = assignmentSlot.safeParse(input);
     if (!parsed.success) return { ok: false, message: "پرستار و تاریخ شمسی را بررسی کنید." };
     const { nurseId, date: { year, month, day } } = parsed.data;
+    const date = jalaliDayToDatabaseDate(year, month, day);
     const nurse = await database().nurse.findUnique({
       where: { id: nurseId },
       select: {
         isActive: true,
         assignments: {
-          where: { date: jalaliDayToDatabaseDate(year, month, day) },
-          select: { id: true, revision: true, shiftType: true },
+          where: { date },
+          select: { id: true, revision: true, shiftType: true, nightRestForId: true },
         },
       },
     });
     if (!nurse?.isActive) return { ok: false, message: inactiveNurseMessage };
-    return { ok: true, shift: nurse.assignments[0] ?? null };
+    const [shift] = nurse.assignments;
+    const previousDay = await database().shiftAssignment.findUnique({
+      where: { nurseId_date: { nurseId, date: new Date(date.getTime() - 86_400_000) } },
+      select: { shiftType: true },
+    });
+    return {
+      ok: true,
+      shift: shift ? {
+        id: shift.id,
+        revision: shift.revision,
+        shiftType: shift.shiftType,
+        isNightRestDay: shift.nightRestForId !== null || previousDay?.shiftType === "NIGHT",
+      } : null,
+    };
   } catch {
     return { ok: false, message: "بررسی شیفت ممکن نشد. دوباره تلاش کنید." };
   }
