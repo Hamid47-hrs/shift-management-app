@@ -24,6 +24,7 @@ async function accounts(t: TestContext) {
   const [nurse, admin] = await Promise.all((["NURSE", "ADMIN"] as const).map((role) => db.user.create({
     data: {
       username: `${prefix}-${role}`, role, fullName: `Test ${role}`, passwordHash,
+      jobTitle: role === "NURSE" ? "کمک‌پرستار" : "بهیار",
       phoneNumber: role === "NURSE" ? "09123456789" : "09876543210",
       ...(role === "NURSE" && {
         firstName: "نام آزمایشی", lastName: "نام خانوادگی آزمایشی", nationalId: "0012345678",
@@ -53,8 +54,11 @@ test("personal information requires a live session and returns only that account
     await withRequest(async () => {
       await startSession(user.id);
       const profile = await readOwnProfile();
+      const sessionUser = await currentUser();
       assert.equal(profile.fullName, user.fullName);
       assert.equal(profile.role, user.role);
+      assert.equal(profile.jobTitle, user.jobTitle);
+      assert.equal(sessionUser?.jobTitle, user.jobTitle);
       assert.equal(profile.phoneNumber, user.phoneNumber);
       assert.equal(profile.nationalId, user.nationalId);
       assert.equal(profile.professionalLicenseNumber, user.professionalLicenseNumber);

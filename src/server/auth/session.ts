@@ -33,7 +33,7 @@ export const currentUser = cache(async () => {
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
   const session = await database().session.findFirst({
     where: { tokenHash: digest(token), expiresAt: { gt: new Date() } },
-    select: { user: { select: { id: true, fullName: true, role: true } } },
+    select: { user: { select: { id: true, fullName: true, role: true, jobTitle: true } } },
   });
   return session?.user ?? null;
 });

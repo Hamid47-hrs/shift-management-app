@@ -4,7 +4,12 @@ import { MonthNavigation } from "@/features/schedule/month-navigation";
 import type { ShiftType } from "@/generated/prisma/enums";
 import { monthCalendar, persianNumber } from "@/lib/calendar/jalali";
 import type { JalaliMonth } from "@/lib/calendar/month-selection";
-import { buildPersonalWeeks, leaveRequestHref, personalShiftPresentation, personalWeekdays } from "./personal-calendar";
+import {
+  buildPersonalWeeks,
+  leaveRequestHref,
+  personalShiftPresentation,
+  personalWeekdays,
+} from "./personal-calendar";
 import styles from "./personal-dashboard.module.css";
 
 export function PersonalDashboard({
@@ -27,33 +32,68 @@ export function PersonalDashboard({
     <main className={`frame workspace ${styles.dashboard}`}>
       <div className="page-heading">
         <h1>شیفت {name}</h1>
-        <Link className="primary-button" href={leaveRequestHref}>ثبت درخواست مرخصی</Link>
+        <Link className="primary-button" href={leaveRequestHref}>
+          ثبت درخواست
+        </Link>
       </div>
       <div className={styles.layout}>
-        <section className={`schedule-panel ${styles.calendarPanel}`} aria-labelledby="schedule-month">
+        <section
+          className={`schedule-panel ${styles.calendarPanel}`}
+          aria-labelledby="schedule-month"
+        >
           <div className="schedule-toolbar">
             <MonthNavigation month={month} label={calendar.label} />
           </div>
-          <div className={styles.calendarScroller} role="region" tabIndex={0} aria-label="تقویم شیفت‌های ماهانه؛ قابل پیمایش افقی">
+          <div
+            className={styles.calendarScroller}
+            role="region"
+            tabIndex={0}
+            aria-label="تقویم شیفت‌های ماهانه؛ قابل پیمایش افقی"
+          >
             <table className={styles.calendar}>
-              <caption className="sr-only">تقویم هفتگی شیفت‌های {calendar.label}</caption>
+              <caption className="sr-only">
+                تقویم هفتگی شیفت‌های {calendar.label}
+              </caption>
               <thead>
-                <tr>{personalWeekdays.map((weekday) => <th scope="col" key={weekday}>{weekday}</th>)}</tr>
+                <tr>
+                  {personalWeekdays.map((weekday) => (
+                    <th scope="col" key={weekday}>
+                      {weekday}
+                    </th>
+                  ))}
+                </tr>
               </thead>
               <tbody>
                 {weeks.map((week, weekIndex) => (
-                  <tr key={weekIndex} aria-label={`هفتهٔ ${persianNumber.format(weekIndex + 1)}`}>
+                  <tr
+                    key={weekIndex}
+                    aria-label={`هفتهٔ ${persianNumber.format(weekIndex + 1)}`}
+                  >
                     {week.map((day, weekdayIndex) => {
-                      if (!day) return <td key={`empty-${weekIndex}-${weekdayIndex}`} aria-hidden="true" />;
+                      if (!day)
+                        return (
+                          <td
+                            key={`empty-${weekIndex}-${weekdayIndex}`}
+                            aria-hidden="true"
+                          />
+                        );
                       const shiftType = shifts[day.key];
-                      const shift = shiftType && personalShiftPresentation(shiftType);
+                      const shift =
+                        shiftType && personalShiftPresentation(shiftType);
                       return (
                         <td key={day.key}>
                           <div className={styles.day}>
-                            <time dateTime={day.key}>{persianNumber.format(day.number)}</time>
+                            <time dateTime={day.key}>
+                              {persianNumber.format(day.number)}
+                            </time>
                             {shift && (
                               <div className={styles.shift}>
-                                <span aria-hidden="true" className={`shift-badge ${shift.className}`}>{shift.symbol}</span>
+                                <span
+                                  aria-hidden="true"
+                                  className={`shift-badge ${shift.className}`}
+                                >
+                                  {shift.symbol}
+                                </span>
                               </div>
                             )}
                           </div>
@@ -66,16 +106,28 @@ export function PersonalDashboard({
             </table>
           </div>
         </section>
-        <aside className={`schedule-panel ${styles.summary}`} aria-label="اطلاعات ماه جاری">
+        <aside
+          className={`schedule-panel ${styles.summary}`}
+          aria-label="اطلاعات ماه جاری"
+        >
           <div className={styles.summaryItem}>
-            <span className="metric-icon mint" aria-hidden><CalendarDays size={22} /></span>
-            <div><h2>تاریخ امروز</h2><p>{todayLabel}</p></div>
+            <span className="metric-icon mint" aria-hidden>
+              <CalendarDays size={22} />
+            </span>
+            <div>
+              <h2>تاریخ امروز</h2>
+              <p>{todayLabel}</p>
+            </div>
           </div>
           <div className={styles.summaryItem}>
-            <span className="metric-icon violet" aria-hidden><CalendarCheck2 size={22} /></span>
+            <span className="metric-icon violet" aria-hidden>
+              <CalendarCheck2 size={22} />
+            </span>
             <div>
               <h2>شیفت‌های کاری {calendar.label}</h2>
-              <p className={styles.count}>{persianNumber.format(workingShiftCount)}</p>
+              <p className={styles.count}>
+                {persianNumber.format(workingShiftCount)}
+              </p>
             </div>
           </div>
         </aside>

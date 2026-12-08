@@ -2,7 +2,8 @@ import "server-only";
 import { redirect } from "next/navigation";
 import type { ShiftType } from "@/generated/prisma/enums";
 import { monthHref, type JalaliMonth } from "@/lib/calendar/month-selection";
-import { workingShiftTypes } from "@/lib/config/schedule";
+import { jalaliMonthDateRange } from "@/lib/calendar/jalali";
+import { countMonthlyShiftUnits } from "@/lib/schedule/shift-count";
 import { currentUser, signedInPath } from "@/server/auth/session";
 import { database } from "@/server/db/connection";
 
@@ -11,11 +12,12 @@ export async function readPersonalSchedule(month: JalaliMonth) {
   if (!user) redirect(monthHref(month, "/sign-in"));
   if (user.role !== "NURSE") redirect(signedInPath(user.role, month) ?? "/");
 
+  const date = jalaliMonthDateRange(month.year, month.month);
   const nurse = await database().nurse.findUnique({
     where: { userId: user.id },
     select: {
       assignments: {
-        where: { schedule: { year: month.year, month: month.month } },
+        where: { schedule: { year: month.year, month: month.month }, date },
         select: { date: true, shiftType: true },
       },
     },
@@ -26,6 +28,6 @@ export async function readPersonalSchedule(month: JalaliMonth) {
     shifts: Object.fromEntries(
       assignments.map(({ date, shiftType }) => [date.toISOString().slice(0, 10), shiftType]),
     ) as Record<string, ShiftType>,
-    workingShiftCount: assignments.filter(({ shiftType }) => workingShiftTypes.includes(shiftType)).length,
+    workingShiftCount: countMonthlyShiftUnits(assignments),
   };
 }

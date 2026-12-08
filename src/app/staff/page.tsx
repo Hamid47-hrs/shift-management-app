@@ -43,7 +43,7 @@ export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
               <thead><tr>{columns.map((column) => <th key={column} scope="col">{column}</th>)}</tr></thead>
               <tbody>
                 {people.map((person, index) => {
-                  const overLimit = person.workingShifts > maxMonthlyWorkingShifts;
+                  const overLimit = person.workingShiftAssignmentCount > maxMonthlyWorkingShifts;
                   const editTooltip = `staff-${person.id}-edit`;
                   return <tr key={person.id}>
                     <td>{persianNumber.format(index + 1)}</td>

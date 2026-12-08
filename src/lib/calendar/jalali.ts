@@ -25,6 +25,15 @@ export function jalaliDayToDatabaseDate(year: number, month: number, day: number
   return new Date(Date.UTC(gy, gm - 1, gd));
 }
 
+export function jalaliMonthDateRange(year: number, month: number) {
+  const firstDay = jalaliDayToDatabaseDate(year, month, 1);
+  const dayMs = 86_400_000;
+  return {
+    gte: firstDay,
+    lt: new Date(firstDay.getTime() + jalaaliMonthLength(year, month) * dayMs),
+  };
+}
+
 export const persianNumber = new Intl.NumberFormat("fa-IR", { useGrouping: false });
 const weekdayFormat = new Intl.DateTimeFormat("fa-IR", { weekday: "long", timeZone: "UTC" });
 export const monthNames = [
