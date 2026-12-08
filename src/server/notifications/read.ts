@@ -9,7 +9,7 @@ const states = {
   read: { deletedAt: null, readAt: { not: null } },
   deleted: { deletedAt: { not: null } },
 };
-const summary = { id: true, summary: true, createdAt: true } as const;
+const summary = { id: true, summary: true, createdAt: true, requestId: true, requestMessageId: true } as const;
 const newest = [{ createdAt: "desc" }, { id: "desc" }] as const;
 
 export async function notificationPreview() {

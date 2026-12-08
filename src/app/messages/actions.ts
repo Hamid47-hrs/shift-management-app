@@ -19,7 +19,16 @@ export async function openMessage(input: unknown): Promise<MessageResult> {
     if (!id.success) return { ok: false, error: unavailable };
     const row = await database().notification.findUnique({
       where: { id: id.data, recipientId: user.id },
-      select: { id: true, summary: true, body: true, createdAt: true, readAt: true, deletedAt: true },
+      select: {
+        id: true,
+        summary: true,
+        body: true,
+        createdAt: true,
+        requestId: true,
+        requestMessageId: true,
+        readAt: true,
+        deletedAt: true,
+      },
     });
     if (!row) return { ok: false, error: unavailable };
     const { readAt, deletedAt, ...message } = row;

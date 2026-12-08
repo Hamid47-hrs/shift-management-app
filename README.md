@@ -8,6 +8,8 @@ The Persian RTL dashboard at `/` opens on the current Jalali month in Tehran. He
 
 Nurses can navigate Jalali months and use the leave-request button to open the existing request workflow at `/requests?category=LEAVE`. Other users cannot view a Nurse’s personal dashboard.
 
+Each request card contains its own conversation, visible only to the requester and HEAD_NURSE accounts. Messages remain available after a request is approved or rejected, but closed conversations do not accept new messages. Message notifications open the related conversation on the existing requests page.
+
 Use the arrows beside the month heading to move between schedules. A URL such as `/?year=1403&month=12` opens Esfand 1403, including after sign-in. Invalid or incomplete month links return to the current month.
 
 Type part of a nurse’s name to filter the table immediately. Search recognizes common Persian and Arabic letter variants, diacritics, and spacing. The summary counts describe the full selected month. Clearing the field restores the full roster.

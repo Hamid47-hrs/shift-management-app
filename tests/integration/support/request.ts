@@ -24,7 +24,10 @@ export async function cookies() {
   const jar = activeRequest().cookies;
   return {
     get: (name: string) => jar.get(name),
-    set: (name: string, value: string) => jar.set(name, { value }),
+    set: (name: string, value: string, options?: Record<string, unknown>) => {
+      void options;
+      return jar.set(name, { value });
+    },
     delete: (name: string) => jar.delete(name),
   };
 }

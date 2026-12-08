@@ -171,6 +171,20 @@ button:disabled { cursor: wait; opacity: .75; }
 .request-status { padding: 4px 9px; border-radius: 6px; font-size: 13px; color: #765024; background: #fff2d8; }
 .request-status[data-status="APPROVED"] { color: #275d44; background: #edf6ef; }
 .request-status[data-status="REJECTED"] { color: #912d38; background: #fff1f2; }
+.request-conversation { border-top: 1px solid var(--line); padding-top: 12px; }
+.request-conversation-toggle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 40px; font-weight: 650; }
+.request-conversation-toggle:hover { color: var(--teal); }
+.request-conversation-unread { padding: 3px 8px; border-radius: 99px; background: #fff2d8; color: #765024; font-size: 12px; font-weight: 550; }
+.request-conversation-content, .request-conversation-form { display: grid; gap: 12px; }
+.request-conversation-content { padding-top: 12px; }
+.request-message-list { display: grid; gap: 10px; }
+.request-message { width: min(100%, 48rem); justify-self: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px 10px 10px 3px; background: #f5f8f6; }
+.request-message[data-mine="true"] { justify-self: end; border-color: #b8d6cb; border-radius: 10px 10px 3px 10px; background: #edf6ef; }
+.request-message-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-bottom: 5px; font-size: 13px; }
+.request-message p { line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+.request-conversation-form textarea { resize: vertical; }
+.request-conversation-form > button { justify-self: start; }
+.request-conversation-closed { color: var(--muted); font-size: 14px; }
 .message-page { display: grid; gap: 16px; }
 .message-tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .message-tabs a { padding: 9px 12px; border-radius: 7px; color: var(--muted); font-size: 14px; }

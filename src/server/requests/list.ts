@@ -17,7 +17,20 @@ export async function listRequests(filters: RequestFilters) {
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: {
       id: true, requesterName: true, requesterRole: true, category: true, body: true, status: true, createdAt: true,
+      messages: {
+        where: {
+          senderId: { not: user.id },
+          reads: { some: { recipientId: user.id, readAt: null } },
+        },
+        select: { id: true },
+      },
     },
   });
-  return { user, requests };
+  return {
+    user,
+    requests: requests.map(({ messages, ...request }) => ({
+      ...request,
+      unreadMessageCount: messages.length,
+    })),
+  };
 }

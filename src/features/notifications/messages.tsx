@@ -1,10 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { changeMessage, openMessage } from "@/app/messages/actions";
 import { appConfig } from "@/lib/config/app";
-import type { MessageAction, MessageSummary, MessageTab } from "./message-fields";
+import { requestConversationHref, type MessageAction, type MessageSummary, type MessageTab } from "./message-fields";
 
 const messageDate = new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeStyle: "short", timeZone: appConfig.timeZone });
 const emptyLabels = {
@@ -100,11 +101,14 @@ function MessageRow({ message, tab, compact, onOpen }: {
 }) {
   const { change, pending, error } = useMessageChange();
   const { id, summary, createdAt } = message;
+  const conversationHref = requestConversationHref(message);
   return (
     <li className="message-row" aria-busy={pending}>
-      <button type="button" className="message-summary" dir="auto" title={summary} onClick={() => onOpen(id)} disabled={pending}>
-        {summary}
-      </button>
+      {conversationHref
+        ? <Link className="message-summary" dir="auto" title={summary} href={conversationHref}>{summary}</Link>
+        : <button type="button" className="message-summary" dir="auto" title={summary} onClick={() => onOpen(id)} disabled={pending}>
+          {summary}
+        </button>}
       {!compact && <time className="message-meta" dateTime={createdAt.toISOString()}>{messageDate.format(createdAt)}</time>}
       <div className="message-actions">
         {tab === "unread" && !compact && <button className="secondary-button" type="button" disabled={pending}

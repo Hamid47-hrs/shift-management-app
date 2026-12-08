@@ -40,10 +40,20 @@ At `/`, a `NURSE` session receives a separate read-only weekly calendar. The per
 | `Nurse` | `id`, unique foreign key `userId`, unique `employeeNumber`, `isActive`, `createdAt`, `updatedAt`. A nurse can have many assignments. |
 | `ShiftSchedule` | `id`, Jalali `year`, Jalali `month`, `createdAt`, `updatedAt`. The pair `(year, month)` is unique. |
 | `ShiftAssignment` | `id`, foreign keys `scheduleId` and `nurseId`, `date`, `shiftType`, `revision`, `createdAt`, `updatedAt`. Each `(nurseId, date)` is unique. Index `(scheduleId, date)` supports monthly retrieval. |
+| `Request` | `id`, requester, optional reviewer, category, body, status, and timestamps. Request status and reviewer continue to be changed only by the existing review action. |
+| `RequestMessage` | `id`, required foreign keys to one `Request` and its sender, body, and `createdAt`. Request deletion cascades to its messages. |
+| `RequestMessageRead` | Composite key `(messageId, recipientId)` and nullable `readAt`. Each recipient has independent read state for a message. |
+| `Notification` | Existing recipient and optional request relations, with optional `requestMessageId` linking message notifications to their conversation. |
 
 Prisma enums define the roles `ADMIN`, `HEAD_NURSE`, and `NURSE`, and the shift types `DAY`, `EVENING`, `NIGHT`, `LONG`, and `LEAVE`. Assignment dates use PostgreSQL `DATE` with Gregorian calendar values. Audit timestamps use `timestamptz` and represent UTC instants. The initial SQL migration restricts schedule months to `1`–`12`, enforces nonnegative assignment revisions, and prevents deletion of records referenced by assignments. Future leave and shift-change request models can reference users, nurses, and assignments through foreign keys.
 
 Username-based sign-in validates credentials on the server and verifies the seeded scrypt hash. The browser receives a random 256-bit token in an HttpOnly, SameSite=Lax cookie with Secure enabled in production. PostgreSQL stores its digest and a 12-hour expiry. Protected reads check expiry and the user’s current database role. Signing out deletes the session. The development seed uses a transaction and skips conflicting inserts to preserve existing accounts and assignments.
+
+## Request conversations
+
+The existing `/requests` page renders each request’s conversation directly inside its card. Only the request creator and current `HEAD_NURSE` users can load or send messages; server actions resolve identity from the live session and never accept a sender ID. All current Head Nurses are notified of a requester’s message, with an independent read receipt per recipient, matching the existing unassigned-reviewer workflow. Reading the request list does not mark messages read; opening an authorized conversation marks only that user’s received messages and related notifications read.
+
+Messages can be sent while a request is pending. Approval and rejection preserve the history and close the conversation. Message notifications link to the request card and expand its conversation. The client refreshes an open conversation periodically; request deletion cascades to messages and read receipts, and message notifications are removed with their messages.
 
 ## Calendar and schedule behavior
 

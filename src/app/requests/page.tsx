@@ -2,6 +2,8 @@ import { RequestCategory, RequestStatus, UserRole } from "@/generated/prisma/enu
 import { DashboardHeader } from "@/features/schedule/dashboard-header";
 import { categoryLabels, requesterRoleLabels, requestFilters, statusLabels } from "@/features/requests/request-fields";
 import { RequestDecision, RequestForm } from "@/features/requests/request-forms";
+import { RequestConversation } from "@/features/requests/request-conversation";
+import { requestConversationInput } from "@/features/requests/conversation-fields";
 import { listRequests } from "@/server/requests/list";
 import { appConfig } from "@/lib/config/app";
 
@@ -10,7 +12,9 @@ export const metadata = { title: "درخواست‌ها | سامانه مدیر�
 const submittedDate = new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeStyle: "short", timeZone: appConfig.timeZone });
 
 export default async function RequestsPage({ searchParams }: PageProps<"/requests">) {
-  const filters = requestFilters.parse(await searchParams);
+  const params = await searchParams;
+  const filters = requestFilters.parse(params);
+  const conversation = requestConversationInput.safeParse({ requestId: params.conversation });
   const { user, requests } = await listRequests(filters);
   const reviewing = user.role === UserRole.HEAD_NURSE;
 
@@ -44,7 +48,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
             <button className="secondary-button" type="submit">اعمال فیلتر</button>
           </form>}
           {requests.length ? <ul className="request-list">
-            {requests.map((request) => <li className="request-card" key={request.id}>
+            {requests.map((request) => <li className="request-card" id={`request-${request.id}`} key={request.id}>
               <header className="request-card-heading">
                 <div>
                   <h3>{categoryLabels[request.category]}</h3>
@@ -55,6 +59,12 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
               </header>
               <p className="request-body" dir="auto">{request.body}</p>
               {reviewing && request.status === RequestStatus.PENDING && <RequestDecision id={request.id} />}
+              <RequestConversation
+                requestId={request.id}
+                status={request.status}
+                unreadCount={request.unreadMessageCount}
+                initiallyOpen={conversation.success && conversation.data.requestId === request.id}
+              />
             </li>)}
           </ul> : <p className="request-meta">درخواستی برای نمایش وجود ندارد.</p>}
         </section>
