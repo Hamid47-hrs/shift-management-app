@@ -4,7 +4,6 @@ import { currentJalaliMonth, jalaliDayToDatabaseDate } from "../src/lib/calendar
 import { seedEnvironmentSchema } from "../src/lib/config/database";
 import { hashPassword } from "../src/server/auth/password";
 import { createPrismaClient } from "../src/server/db/client";
-import { ensureNightRest } from "../src/server/schedule/write-assignment";
 import { demoNotifications, demoNurses, demoRequests, headNurse } from "./dev-data";
 
 async function seed() {
@@ -66,13 +65,6 @@ async function seed() {
           })),
           skipDuplicates: true,
         });
-        const nights = await tx.shiftAssignment.findMany({
-          where: { nurseId: nurse.id, scheduleId: schedule.id, shiftType: "NIGHT" },
-          select: { id: true, nurseId: true, date: true },
-        });
-        for (const night of nights) {
-          await ensureNightRest(tx, night.id, night.nurseId, night.date);
-        }
       }
 
       function demoUser(username: string) {

@@ -4,7 +4,7 @@ const shiftWeights: Record<ShiftType, number> = {
   DAY: 1,
   EVENING: 1,
   NIGHT: 2,
-  OFF: 0,
+  LONG: 2,
   LEAVE: 0,
 };
 

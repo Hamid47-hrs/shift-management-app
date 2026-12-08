@@ -1,15 +1,14 @@
 import { Prisma, type PrismaClient, type ShiftAssignment } from "@/generated/prisma/client";
 import type { AssignmentCommand } from "@/features/schedule/assignment-schema";
-import { toJalaali } from "jalaali-js";
 import { jalaliDayToDatabaseDate, persianNumber } from "@/lib/calendar/jalali";
 import { maxMonthlyWorkingShifts, workingShiftTypes } from "@/lib/config/schedule";
+import { countMonthlyShiftUnits } from "@/lib/schedule/shift-count";
 
 export class AssignmentConflict extends Error {}
 
 const staleMessage = "این شیفت تغییر کرده یا حذف شده است. شیفت را دوباره از جدول انتخاب کنید.";
 export const inactiveNurseMessage = "برای این شیفت یک پرستار فعال انتخاب کنید.";
-export const lockedNightRestMessage = "روز تعطیل پس از شیفت شب تا زمانی که شیفت شب برقرار است، قابل تغییر یا حذف نیست.";
-const unavailableNightRestMessage = "برای ثبت شیفت شب، روز بعد باید خالی یا تعطیل باشد.";
+export const nightRestRequiredMessage = "روز پس از شیفت شب باید خالی بماند.";
 const dayMs = 86_400_000; // PostgreSQL DATE values are represented at midnight UTC.
 
 async function validateSchedule(
@@ -17,8 +16,11 @@ async function validateSchedule(
   { nurseId, scheduleId, date, shiftType }: Pick<ShiftAssignment, "nurseId" | "scheduleId" | "date" | "shiftType">,
 ) {
   const working = { nurseId, shiftType: { in: workingShiftTypes } };
-  const count = await tx.shiftAssignment.count({ where: { ...working, scheduleId } });
-  if (count > maxMonthlyWorkingShifts) {
+  const assignments = await tx.shiftAssignment.findMany({
+    where: { nurseId, scheduleId },
+    select: { shiftType: true },
+  });
+  if (countMonthlyShiftUnits(assignments) > maxMonthlyWorkingShifts) {
     throw new AssignmentConflict(`این پرستار در یک ماه شمسی نمی‌تواند بیش از ${persianNumber.format(maxMonthlyWorkingShifts)} شیفت کاری داشته باشد.`);
   }
   if (!workingShiftTypes.includes(shiftType)) return;
@@ -35,7 +37,15 @@ async function validateSchedule(
     (shift.date.getTime() === time - dayMs && shift.shiftType === "NIGHT") ||
     (shift.date.getTime() === time + dayMs && shiftType === "NIGHT")
   );
-  if (missingRest) throw new AssignmentConflict("روز بعد از شیفت شب باید برای این پرستار بدون شیفت کاری باشد.");
+  if (missingRest) throw new AssignmentConflict("بین شیفت کاری و شیفت شب باید فاصلهٔ کامل رعایت شود.");
+  if (shiftType === "NIGHT") {
+    const followingDate = new Date(time + dayMs);
+    const followingAssignment = await tx.shiftAssignment.findUnique({
+      where: { nurseId_date: { nurseId, date: followingDate } },
+      select: { id: true },
+    });
+    if (followingAssignment) throw new AssignmentConflict(nightRestRequiredMessage);
+  }
 }
 
 async function validateNightSpacing(
@@ -58,7 +68,7 @@ async function validateNightSpacing(
   }
 }
 
-async function assertNotLockedNightRest(
+async function assertNoPreviousNight(
   tx: Prisma.TransactionClient,
   nurseId: string,
   date: Date,
@@ -69,59 +79,8 @@ async function assertNotLockedNightRest(
     select: { id: true, shiftType: true },
   });
   if (precedingNight?.shiftType === "NIGHT" && precedingNight.id !== allowedNightId) {
-    throw new AssignmentConflict(lockedNightRestMessage);
+    throw new AssignmentConflict(nightRestRequiredMessage);
   }
-}
-
-async function releaseNightRest(tx: Prisma.TransactionClient, nightId: string) {
-  const rest = await tx.shiftAssignment.findUnique({
-    where: { nightRestForId: nightId },
-    select: { id: true, isGeneratedNightRest: true },
-  });
-  if (!rest) return;
-  if (rest.isGeneratedNightRest) {
-    await tx.shiftAssignment.delete({ where: { id: rest.id } });
-  } else {
-    await tx.shiftAssignment.update({
-      where: { id: rest.id },
-      data: { nightRestForId: null },
-    });
-  }
-}
-
-export async function ensureNightRest(tx: Prisma.TransactionClient, nightId: string, nurseId: string, nightDate: Date) {
-  const restDate = new Date(nightDate.getTime() + dayMs);
-  const existing = await tx.shiftAssignment.findUnique({
-    where: { nurseId_date: { nurseId, date: restDate } },
-    select: { id: true, shiftType: true, nightRestForId: true },
-  });
-  if (existing) {
-    if (existing.shiftType !== "OFF" || (existing.nightRestForId && existing.nightRestForId !== nightId)) {
-      throw new AssignmentConflict(unavailableNightRestMessage);
-    }
-    if (existing.nightRestForId === null) {
-      await tx.shiftAssignment.update({
-        where: { id: existing.id },
-        data: { nightRestForId: nightId, isGeneratedNightRest: false },
-      });
-    }
-    return;
-  }
-
-  const { jy, jm } = toJalaali(restDate.getUTCFullYear(), restDate.getUTCMonth() + 1, restDate.getUTCDate());
-  const period = { year: jy, month: jm };
-  await tx.shiftSchedule.createMany({ data: [period], skipDuplicates: true });
-  const schedule = await tx.shiftSchedule.findUniqueOrThrow({ where: { year_month: period }, select: { id: true } });
-  await tx.shiftAssignment.create({
-    data: {
-      nurseId,
-      scheduleId: schedule.id,
-      date: restDate,
-      shiftType: "OFF",
-      nightRestForId: nightId,
-      isGeneratedNightRest: true,
-    },
-  });
 }
 
 export async function writeAssignment(db: PrismaClient, command: AssignmentCommand) {
@@ -140,15 +99,13 @@ export async function writeAssignment(db: PrismaClient, command: AssignmentComma
       `;
       const previous = command.kind === "create" ? null : await tx.shiftAssignment.findUnique({
         where: { id: command.id, revision: command.revision },
-        select: { id: true, nurseId: true, date: true, shiftType: true, nightRestForId: true },
+        select: { id: true, nurseId: true, date: true, shiftType: true },
       });
       if (command.kind !== "create" && !previous) throw new AssignmentConflict(staleMessage);
 
-      if (previous?.nightRestForId) throw new AssignmentConflict(lockedNightRestMessage);
-      if (previous) await assertNotLockedNightRest(tx, previous.nurseId, previous.date);
+      if (previous) await assertNoPreviousNight(tx, previous.nurseId, previous.date);
 
       if (command.kind === "delete") {
-        if (previous?.shiftType === "NIGHT") await releaseNightRest(tx, command.id);
         const result = await tx.shiftAssignment.deleteMany({ where: { id: command.id, revision: command.revision } });
         if (!result.count) throw new AssignmentConflict(staleMessage);
         return;
@@ -165,7 +122,7 @@ export async function writeAssignment(db: PrismaClient, command: AssignmentComma
         await validateNightSpacing(tx, destinationId, date,
           previous?.shiftType === "NIGHT" ? previous.id : undefined);
       }
-      await assertNotLockedNightRest(
+      await assertNoPreviousNight(
         tx,
         destinationId,
         date,
@@ -184,25 +141,18 @@ export async function writeAssignment(db: PrismaClient, command: AssignmentComma
         nurseId: command.nurseId,
         shiftType: command.shiftType,
       };
-      const sameNight = previous?.shiftType === "NIGHT" && command.shiftType === "NIGHT" &&
-        previous.nurseId === destinationId && previous.date.getTime() === date.getTime();
-      if (previous?.shiftType === "NIGHT" && !sameNight) await releaseNightRest(tx, previous.id);
-      let savedId: string;
       if (command.kind === "create") {
-        const saved = await tx.shiftAssignment.create({ data, select: { id: true } });
-        savedId = saved.id;
+        await tx.shiftAssignment.create({ data });
       } else {
         const result = await tx.shiftAssignment.updateMany({
           where: { id: command.id, revision: command.revision },
           data: { ...data, revision: { increment: 1 } },
         });
         if (!result.count) throw new AssignmentConflict(staleMessage);
-        savedId = command.id;
       }
 
       // The original row has been replaced on an edit or move. A conflict rolls back the whole write.
       await validateSchedule(tx, data);
-      if (command.shiftType === "NIGHT") await ensureNightRest(tx, savedId, destinationId, date);
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {

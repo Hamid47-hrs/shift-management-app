@@ -13,7 +13,7 @@ type Props = RosterProps & {
 };
 
 const nextShift: Record<ShiftType, ShiftType> = {
-  DAY: "EVENING", EVENING: "NIGHT", NIGHT: "OFF", OFF: "LEAVE", LEAVE: "DAY",
+  DAY: "EVENING", EVENING: "NIGHT", NIGHT: "LONG", LONG: "LEAVE", LEAVE: "DAY",
 };
 
 export function RosterTable({ roster, calendar, todayKey, pending, onChangeShift, onEdit }: Props) {
@@ -58,8 +58,8 @@ export function RosterTable({ roster, calendar, todayKey, pending, onChangeShift
                     {shift?.isNightRestDay ? <ShiftBadge type={shift.shiftType} />
                       : shift || nurse.isActive ? <button type="button" className="cell-action" disabled={pending}
                       aria-label={`${actionLabel}، ${cellLabel}`} title={actionLabel} onClick={() => onChangeShift(draft, next)}>
-                      {shift ? <ShiftBadge type={shift.shiftType} /> : <span className="sr-only">ثبت نشده</span>}
-                    </button> : <span className="sr-only">ثبت نشده</span>}
+                      {shift ? <ShiftBadge type={shift.shiftType} /> : <span className="sr-only">شیفت آزاد</span>}
+                    </button> : <span className="sr-only">شیفت آزاد</span>}
                     {shift && !shift.isNightRestDay && <button type="button" className="cell-edit" disabled={pending}
                       aria-label={`ویرایش شیفت، ${cellLabel}`} title="ویرایش، انتقال یا حذف شیفت" onClick={() => onEdit(draft)}>
                       <Pencil size={14} aria-hidden />

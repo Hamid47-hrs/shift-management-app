@@ -18,7 +18,7 @@ import { listStaff } from "../../src/server/staff/list";
 import { readPersonnelForEdit, updatePersonnel } from "../../src/server/staff/edit";
 import { deletePersonnel } from "../../src/server/staff/delete";
 import { readMonthlyRoster } from "../../src/server/schedule/month";
-import { lockedNightRestMessage } from "../../src/server/schedule/write-assignment";
+import { nightRestRequiredMessage } from "../../src/server/schedule/write-assignment";
 import { database } from "../../src/server/db/connection";
 import { databaseUrlSchema } from "../../src/lib/config/database";
 import { currentJalaliMonth, jalaliDayToDatabaseDate, monthCalendar, tehranJalaliDate } from "../../src/lib/calendar/jalali";
@@ -60,7 +60,7 @@ async function fixture(t: TestContext, year: number, ...adjacentYears: number[])
   const active = await nurse("active", true);
   const inactive = await nurse("inactive", false);
   const create = {
-    kind: "create", nurseId: active.id, date: { year: String(year), month: "1", day: "1" }, shiftType: "OFF",
+    kind: "create", nurseId: active.id, date: { year: String(year), month: "1", day: "1" }, shiftType: "DAY",
   };
   return { year, manager, active, inactive, create };
 }
@@ -73,16 +73,16 @@ test("protected monthly retrieval includes inactive and unassigned nurses and is
     assert.deepEqual(await changeAssignment({ ...create, date: { ...create.date, month: "2" }, shiftType: "NIGHT" }), { ok: true });
 
     const firstDate = jalaliDayToDatabaseDate(year, 1, 1);
-    const off = await db.shiftAssignment.findUniqueOrThrow({ where: { nurseId_date: { nurseId: active.id, date: firstDate } } });
+    const day = await db.shiftAssignment.findUniqueOrThrow({ where: { nurseId_date: { nurseId: active.id, date: firstDate } } });
     const rows = await readMonthlyRoster(year, 1);
     assert.deepEqual(rows.find((row) => row.id === active.id)?.shifts, {
-      [firstDate.toISOString().slice(0, 10)]: { id: off.id, revision: 0, shiftType: "OFF", isNightRestDay: false },
+      [firstDate.toISOString().slice(0, 10)]: { id: day.id, revision: 0, shiftType: "DAY", isNightRestDay: false },
     });
     const inactiveRow = rows.find((row) => row.id === inactive.id);
     assert.equal(inactiveRow?.isActive, false);
     assert.deepEqual(inactiveRow.shifts, {});
     const nextMonth = await readMonthlyRoster(year, 2);
-    assert.deepEqual(Object.values(nextMonth.find((row) => row.id === active.id)!.shifts).map((shift) => shift?.shiftType), ["NIGHT", "OFF"]);
+    assert.deepEqual(Object.values(nextMonth.find((row) => row.id === active.id)!.shifts).map((shift) => shift?.shiftType), ["NIGHT"]);
 
     const empty = await readMonthlyRoster(year, 3);
     assert.ok(empty.some((row) => row.id === active.id));
@@ -171,9 +171,9 @@ function createShift(nurseId: string, year: number, month: number, day: number, 
   return { kind: "create", nurseId, date: { year: String(year), month: String(month), day: String(day) }, shiftType };
 }
 
-async function seed23WorkingShifts(nurseId: string, year: number) {
+async function seedWorkingShifts(nurseId: string, year: number, count: number) {
   const schedule = await db.shiftSchedule.create({ data: { year, month: 1 } });
-  const data = Array.from({ length: 23 }, (_, index) => {
+  const data = Array.from({ length: count }, (_, index) => {
     const day = index + 1;
     const shiftType: ShiftType = "DAY";
     return { nurseId, scheduleId: schedule.id, date: jalaliDayToDatabaseDate(year, 1, day), shiftType };
@@ -184,132 +184,108 @@ async function seed23WorkingShifts(nurseId: string, year: number) {
 const monthlyLimit = { ok: false, message: "این پرستار در یک ماه شمسی نمی‌تواند بیش از ۲۴ شیفت کاری داشته باشد." };
 const nightInterval = { ok: false, message: "بین دو شیفت شب این پرستار باید دست‌کم دو روز کامل فاصله باشد." };
 
-test("the Jalali monthly cap counts working shifts once on creates, edits and transfers", async (t) => {
+test("the Jalali monthly cap uses workload units for NIGHT, LONG, edits and transfers", async (t) => {
   const { year, manager, active, inactive } = await fixture(t, 1505);
   const other = await db.nurse.update({ where: { id: inactive.id }, data: { isActive: true } });
-  await seed23WorkingShifts(active.id, year);
+  await seedWorkingShifts(active.id, year, 22);
   const snapshot = () => db.shiftAssignment.findMany({
     where: { nurseId: { in: [active.id, other.id] } }, orderBy: { id: "asc" },
   });
   await withRequest(async () => {
     await startSession(manager.id);
     const shift = (day: number, type: ShiftType) => createShift(active.id, year, 1, day, type);
-    assert.deepEqual(await changeAssignment(shift(24, "OFF")), { ok: true });
-    assert.deepEqual(await changeAssignment(shift(28, "LEAVE")), { ok: true });
-    assert.deepEqual(await changeAssignment(shift(25, "EVENING")), { ok: true });
-    assert.deepEqual(await changeAssignment(createShift(active.id, year, 2, 1, "NIGHT")), { ok: true });
+    assert.deepEqual(await changeAssignment(shift(29, "LEAVE")), { ok: true });
+    assert.deepEqual(await changeAssignment(shift(24, "NIGHT")), { ok: true });
 
     const atLimit = await snapshot();
-    assert.deepEqual(await changeAssignment(shift(30, "DAY")), monthlyLimit);
+    assert.deepEqual(await changeAssignment(shift(26, "DAY")), monthlyLimit);
+    assert.deepEqual(await changeAssignment(shift(27, "LONG")), monthlyLimit);
     assert.deepEqual(await snapshot(), atLimit);
-    const evening = atLimit.find((row) => row.shiftType === "EVENING")!;
-    const edit = { ...shift(25, "DAY"), kind: "update", id: evening.id, revision: evening.revision };
+    const dayToEdit = atLimit.find(({ nurseId, date, shiftType }) =>
+      nurseId === active.id && shiftType === "DAY" &&
+      date.getTime() === jalaliDayToDatabaseDate(year, 1, 22).getTime())!;
+    const edit = { ...shift(22, "EVENING"), kind: "update", id: dayToEdit.id, revision: dayToEdit.revision };
     assert.deepEqual(await changeAssignment(edit), { ok: true });
 
     const source = createShift(other.id, year, 2, 1, "DAY");
     assert.deepEqual(await changeAssignment(source), { ok: true });
     const beforeMove = await snapshot();
     const incoming = beforeMove.find((row) => row.nurseId === other.id)!;
-    const transfer = { ...shift(30, "DAY"), kind: "update", id: incoming.id, revision: incoming.revision };
+    const transfer = { ...shift(27, "DAY"), kind: "update", id: incoming.id, revision: incoming.revision };
     assert.deepEqual(await changeAssignment(transfer), monthlyLimit);
     assert.deepEqual(await snapshot(), beforeMove);
 
-    // Moving a working shift out frees exactly one place in the destination month of the incoming transfer.
-    const outgoing = { ...createShift(other.id, year, 2, 2, "DAY"), kind: "update", id: evening.id, revision: 1 };
+    const outgoing = {
+      ...createShift(other.id, year, 2, 2, "DAY"),
+      kind: "update",
+      id: dayToEdit.id,
+      revision: 1,
+    };
     assert.deepEqual(await changeAssignment(outgoing), { ok: true });
     assert.deepEqual(await changeAssignment(transfer), { ok: true });
-    assert.deepEqual(await changeAssignment(shift(31, "DAY")), monthlyLimit);
+    assert.deepEqual(await changeAssignment(shift(28, "LONG")), monthlyLimit);
   });
 });
 
-test("NIGHT assigns a locked OFF day and releases it when edited, moved, or deleted", async (t) => {
+test("NIGHT reserves an empty next day and releases it when edited, moved, or deleted", async (t) => {
   const { year, manager, active } = await fixture(t, 1506, 1507);
   const shift = (month: number, day: number, type: ShiftType) => createShift(active.id, year, month, day, type);
   await withRequest(async () => {
     await startSession(manager.id);
     assert.deepEqual(await changeAssignment(shift(1, 31, "NIGHT")), { ok: true });
-    const nightDate = jalaliDayToDatabaseDate(year, 1, 31);
     const restDate = jalaliDayToDatabaseDate(year, 2, 1);
     let night = await db.shiftAssignment.findUniqueOrThrow({
-      where: { nurseId_date: { nurseId: active.id, date: nightDate } },
+      where: { nurseId_date: { nurseId: active.id, date: jalaliDayToDatabaseDate(year, 1, 31) } },
     });
-    const rest = await db.shiftAssignment.findUniqueOrThrow({
+    assert.equal(await db.shiftAssignment.findUnique({
       where: { nurseId_date: { nurseId: active.id, date: restDate } },
-    });
-    assert.deepEqual([rest.shiftType, rest.nightRestForId, rest.isGeneratedNightRest], ["OFF", night.id, true]);
+    }), null);
     const displayed = await readMonthlyRoster(year, 2);
-    assert.equal(displayed.find(({ id }) => id === active.id)?.shifts[restDate.toISOString().slice(0, 10)]?.isNightRestDay, true);
+    assert.equal(displayed.find(({ id }) => id === active.id)?.shifts[restDate.toISOString().slice(0, 10)], undefined);
+    for (const type of ["DAY", "EVENING", "LONG", "LEAVE"] as const) {
+      assert.deepEqual(await changeAssignment(shift(2, 1, type)), {
+        ok: false,
+        message: nightRestRequiredMessage,
+      });
+    }
+    const blockedNight = await changeAssignment(shift(2, 1, "NIGHT"));
+    assert.ok(!blockedNight.ok);
+    assert.deepEqual(await changeStaffAssignment(shift(2, 1, "LONG")), {
+      ok: false,
+      message: nightRestRequiredMessage,
+    });
 
-    const updateRest = { ...shift(2, 1, "DAY"), kind: "update", id: rest.id, revision: rest.revision };
-    const deleteRest = { kind: "delete", id: rest.id, revision: rest.revision };
-    const replaceRest = { ...shift(2, 1, "DAY"), kind: "replace", id: rest.id, revision: rest.revision };
-    const locked = { ok: false, message: lockedNightRestMessage };
-    assert.deepEqual(await changeAssignment(updateRest), locked);
-    assert.deepEqual(await changeAssignment(deleteRest), locked);
-    assert.deepEqual(await changeStaffAssignment(replaceRest), locked);
-
-    assert.deepEqual(await changeAssignment({
-      ...shift(1, 31, "DAY"), kind: "update", id: night.id, revision: night.revision,
-    }), { ok: true });
-    assert.equal(await db.shiftAssignment.findUnique({ where: { id: rest.id } }), null);
-
-    night = await db.shiftAssignment.findUniqueOrThrow({ where: { id: night.id } });
-    assert.deepEqual(await changeAssignment({
-      ...shift(1, 31, "NIGHT"), kind: "update", id: night.id, revision: night.revision,
-    }), { ok: true });
-    night = await db.shiftAssignment.findUniqueOrThrow({ where: { id: night.id } });
     assert.deepEqual(await changeAssignment({
       ...shift(2, 3, "NIGHT"), kind: "update", id: night.id, revision: night.revision,
     }), { ok: true });
-    assert.equal(await db.shiftAssignment.findUnique({ where: { nurseId_date: { nurseId: active.id, date: restDate } } }), null);
-    const movedRestDate = jalaliDayToDatabaseDate(year, 2, 4);
-    const movedRest = await db.shiftAssignment.findUniqueOrThrow({
-      where: { nurseId_date: { nurseId: active.id, date: movedRestDate } },
-    });
-    assert.deepEqual([movedRest.shiftType, movedRest.nightRestForId], ["OFF", night.id]);
+    assert.equal(await db.shiftAssignment.findUnique({
+      where: { nurseId_date: { nurseId: active.id, date: restDate } },
+    }), null);
+    assert.deepEqual(await changeAssignment(shift(2, 1, "LONG")), { ok: true });
 
     night = await db.shiftAssignment.findUniqueOrThrow({ where: { id: night.id } });
+    assert.deepEqual(await changeAssignment({
+      ...shift(2, 3, "DAY"), kind: "update", id: night.id, revision: night.revision,
+    }), { ok: true });
+    const editedNightRestDate = jalaliDayToDatabaseDate(year, 2, 4);
+    assert.equal(await db.shiftAssignment.findUnique({
+      where: { nurseId_date: { nurseId: active.id, date: editedNightRestDate } },
+    }), null);
+    assert.deepEqual(await changeAssignment(shift(2, 4, "LONG")), { ok: true });
+
+    assert.deepEqual(await changeAssignment(shift(2, 7, "NIGHT")), { ok: true });
+    night = await db.shiftAssignment.findUniqueOrThrow({
+      where: { nurseId_date: { nurseId: active.id, date: jalaliDayToDatabaseDate(year, 2, 7) } },
+    });
     assert.deepEqual(await changeAssignment({ kind: "delete", id: night.id, revision: night.revision }), { ok: true });
-    assert.equal(await db.shiftAssignment.findUnique({ where: { id: movedRest.id } }), null);
-
-    assert.deepEqual(await changeAssignment(shift(2, 11, "OFF")), { ok: true });
-    const manualRestDate = jalaliDayToDatabaseDate(year, 2, 11);
-    const manualRest = await db.shiftAssignment.findUniqueOrThrow({
-      where: { nurseId_date: { nurseId: active.id, date: manualRestDate } },
-    });
-    assert.deepEqual(await changeAssignment(shift(2, 10, "NIGHT")), { ok: true });
-    const adoptedRest = await db.shiftAssignment.findUniqueOrThrow({ where: { id: manualRest.id } });
-    assert.deepEqual([adoptedRest.nightRestForId !== null, adoptedRest.isGeneratedNightRest], [true, false]);
-    assert.deepEqual(await changeAssignment({
-      ...shift(2, 11, "LEAVE"), kind: "update", id: manualRest.id, revision: manualRest.revision,
-    }), locked);
-    const adoptedNight = await db.shiftAssignment.findUniqueOrThrow({
-      where: { nurseId_date: { nurseId: active.id, date: jalaliDayToDatabaseDate(year, 2, 10) } },
-    });
-    assert.deepEqual(await changeAssignment({
-      kind: "delete", id: adoptedNight.id, revision: adoptedNight.revision,
-    }), { ok: true });
-    const releasedRest = await db.shiftAssignment.findUniqueOrThrow({ where: { id: manualRest.id } });
-    assert.deepEqual([releasedRest.shiftType, releasedRest.nightRestForId, releasedRest.isGeneratedNightRest], ["OFF", null, false]);
-    assert.deepEqual(await changeAssignment({
-      ...shift(2, 11, "LEAVE"), kind: "update", id: releasedRest.id, revision: releasedRest.revision,
-    }), { ok: true });
-
-    assert.deepEqual(await changeAssignment(shift(2, 21, "LEAVE")), { ok: true });
-    const blockedNight = await changeAssignment(shift(2, 20, "NIGHT"));
-    assert.ok(!blockedNight.ok && blockedNight.message.includes("روز بعد"));
-    const unchangedLeave = await db.shiftAssignment.findUnique({
-      where: { nurseId_date: { nurseId: active.id, date: jalaliDayToDatabaseDate(year, 2, 21) } },
-    });
-    const noNight = await db.shiftAssignment.findUnique({
-      where: { nurseId_date: { nurseId: active.id, date: jalaliDayToDatabaseDate(year, 2, 20) } },
-    });
-    assert.equal(unchangedLeave?.shiftType, "LEAVE");
-    assert.equal(noNight, null);
+    assert.equal(await db.shiftAssignment.findUnique({
+      where: { nurseId_date: { nurseId: active.id, date: jalaliDayToDatabaseDate(year, 2, 8) } },
+    }), null);
+    assert.deepEqual(await changeAssignment(shift(2, 8, "LONG")), { ok: true });
   });
 });
 
-test("NIGHT spacing and auto-OFF cross Jalali month and Nowruz boundaries", async (t) => {
+test("NIGHT spacing and empty rest days cross Jalali month and Nowruz boundaries", async (t) => {
   const { year, manager, active } = await fixture(t, 1516, 1517);
   const shift = (periodYear: number, month: number, day: number, type: ShiftType) =>
     createShift(active.id, periodYear, month, day, type);
@@ -317,15 +293,14 @@ test("NIGHT spacing and auto-OFF cross Jalali month and Nowruz boundaries", asyn
     await startSession(manager.id);
     assert.deepEqual(await changeAssignment(shift(year, 1, 31, "NIGHT")), { ok: true });
     const firstOfMonth = jalaliDayToDatabaseDate(year, 2, 1);
-    const autoOff = await db.shiftAssignment.findUniqueOrThrow({
+    assert.equal(await db.shiftAssignment.findUnique({
       where: { nurseId_date: { nurseId: active.id, date: firstOfMonth } },
-    });
-    assert.equal(autoOff.shiftType, "OFF");
+    }), null);
     assert.deepEqual(await changeAssignment(shift(year, 2, 1, "NIGHT")), nightInterval);
     assert.deepEqual(await changeAssignment(shift(year, 2, 2, "NIGHT")), nightInterval);
     assert.deepEqual(await changeAssignment(shift(year, 2, 3, "NIGHT")), { ok: true });
     assert.deepEqual(await changeAssignment(shift(year, 2, 4, "DAY")), {
-      ok: false, message: lockedNightRestMessage,
+      ok: false, message: nightRestRequiredMessage,
     });
     assert.deepEqual(await changeAssignment(shift(year, 2, 6, "NIGHT")), { ok: true });
     assert.deepEqual(await changeAssignment(shift(year, 2, 8, "DAY")), { ok: true });
@@ -333,16 +308,18 @@ test("NIGHT spacing and auto-OFF cross Jalali month and Nowruz boundaries", asyn
     const lastDay = monthCalendar(year, 12).days.length;
     assert.deepEqual(await changeAssignment(shift(year, 12, lastDay, "NIGHT")), { ok: true });
     const nowruzRestDate = jalaliDayToDatabaseDate(year + 1, 1, 1);
-    const nowruzRest = await db.shiftAssignment.findUniqueOrThrow({
+    assert.equal(await db.shiftAssignment.findUnique({
       where: { nurseId_date: { nurseId: active.id, date: nowruzRestDate } },
+    }), null);
+    assert.deepEqual(await changeAssignment(shift(year + 1, 1, 1, "LONG")), {
+      ok: false, message: nightRestRequiredMessage,
     });
-    assert.deepEqual([nowruzRest.shiftType, nowruzRest.isGeneratedNightRest], ["OFF", true]);
     assert.deepEqual(await changeAssignment(shift(year, 12, lastDay - 2, "NIGHT")), nightInterval);
     assert.deepEqual(await changeAssignment(shift(year, 12, lastDay - 3, "NIGHT")), { ok: true });
   });
 });
 
-test("concurrent next-day assignments cannot bypass automatic NIGHT rest", async (t) => {
+test("concurrent next-day assignments cannot bypass NIGHT rest reservation", async (t) => {
   const { year, manager, active } = await fixture(t, 1518);
   await withRequest(async () => {
     await startSession(manager.id);
@@ -359,8 +336,7 @@ test("concurrent next-day assignments cannot bypass automatic NIGHT rest", async
     });
     if (night) {
       assert.equal(night.shiftType, "NIGHT");
-      assert.equal(following?.shiftType, "OFF");
-      assert.equal(following?.nightRestForId, night.id);
+      assert.equal(following, null);
     } else {
       assert.equal(following?.shiftType, "DAY");
     }
@@ -369,7 +345,7 @@ test("concurrent next-day assignments cannot bypass automatic NIGHT rest", async
 
 test("two editors competing for the last working shift can commit only one assignment", async (t) => {
   const { year, manager, active } = await fixture(t, 1508);
-  await seed23WorkingShifts(active.id, year);
+  await seedWorkingShifts(active.id, year, 23);
   await withRequest(async () => {
     await startSession(manager.id);
     const days = [25, 26];
@@ -660,7 +636,7 @@ test("staff directory requires a current Head Nurse session", async (t) => {
   });
 });
 
-test("staff directory counts only working assignments in the selected month and refreshes after writes", async (t) => {
+test("staff directory counts weighted workload in the selected month and refreshes after writes", async (t) => {
   const { year, manager, active, inactive, create } = await fixture(t, 1510);
   const month = { year, month: 1 };
   const followingMonth = { year, month: 2 };
@@ -675,7 +651,7 @@ test("staff directory counts only working assignments in the selected month and 
         nurseId: nurse.id, scheduleId: current.id, date: jalaliDayToDatabaseDate(year, 1, day + 1),
         shiftType: types[day % types.length],
       })),
-      ...(["OFF", "LEAVE"] as const).map((shiftType, offset) => ({
+      ...(["LEAVE"] as const).map((shiftType, offset) => ({
         nurseId: nurse.id, scheduleId: current.id, date: jalaliDayToDatabaseDate(year, 1, maxMonthlyWorkingShifts + 2 + offset), shiftType,
       })),
       { nurseId: nurse.id, scheduleId: following.id, date: jalaliDayToDatabaseDate(year, 2, 1), shiftType: "DAY" as const },
@@ -687,7 +663,7 @@ test("staff directory counts only working assignments in the selected month and 
       .filter(({ id }) => id === active.userId || id === inactive.userId)
       .map(({ id, workingShifts }) => [id, workingShifts] as const);
     assert.deepEqual(new Map(await at(month)), new Map([
-      [active.userId, maxMonthlyWorkingShifts], [inactive.userId, maxMonthlyWorkingShifts + 1],
+      [active.userId, 32], [inactive.userId, 33],
     ]));
     assert.deepEqual(new Map(await at(followingMonth)), new Map([[active.userId, 1], [inactive.userId, 1]]));
     assert.deepEqual(await changeAssignment({ ...create, date: { ...create.date, month: "2", day: "2" }, shiftType: "DAY" }), { ok: true });
@@ -696,7 +672,7 @@ test("staff directory counts only working assignments in the selected month and 
   });
 });
 
-test("staff shift assignment creates and replaces in place using the observed revision", async (t) => {
+test("staff shift assignment creates and replaces in place without persisting a NIGHT rest row", async (t) => {
   const { year, manager, active, create } = await fixture(t, 1511);
   const period = { year, month: 1 };
   await withRequest(async ({ invalidatedPaths }) => {
@@ -736,21 +712,18 @@ test("staff shift assignment creates and replaces in place using the observed re
     };
     assert.deepEqual(await changeStaffAssignment(makeNight), { ok: true });
     const followingDate = jalaliDayToDatabaseDate(year, 1, 2);
-    const followingRest = await db.shiftAssignment.findUniqueOrThrow({
+    assert.equal(await db.shiftAssignment.findUnique({
       where: { nurseId_date: { nurseId: active.id, date: followingDate } },
-    });
-    assert.deepEqual([followingRest.shiftType, followingRest.isGeneratedNightRest], ["OFF", true]);
+    }), null);
     const lockedStaffRest = await changeStaffAssignment({
       ...create,
       date: { ...create.date, day: "2" },
-      kind: "replace",
-      id: followingRest.id,
-      revision: followingRest.revision,
+      kind: "create",
       shiftType: "DAY",
     });
-    assert.ok(!lockedStaffRest.ok && lockedStaffRest.message.includes("قابل تغییر یا حذف نیست"));
-    assert.equal((await listStaff(period)).people.find(({ id }) => id === active.userId)?.workingShifts, 1);
-    assert.equal(await db.shiftAssignment.count({ where: { nurseId: active.id } }), 2);
+    assert.deepEqual(lockedStaffRest, { ok: false, message: nightRestRequiredMessage });
+    assert.equal((await listStaff(period)).people.find(({ id }) => id === active.userId)?.workingShifts, 2);
+    assert.equal(await db.shiftAssignment.count({ where: { nurseId: active.id } }), 1);
   });
 });
 
@@ -784,7 +757,7 @@ test("staff shift assignment rejects unauthorized sessions and inactive or missi
     assert.ok(!replacement.ok && replacement.message.includes("پرستار فعال"));
     const saved = await db.shiftAssignment.findUniqueOrThrow({ where: { id } });
     assert.equal(saved.revision, revision);
-    assert.equal(saved.shiftType, "OFF");
+    assert.equal(saved.shiftType, "DAY");
   });
 });
 

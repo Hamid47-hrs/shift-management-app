@@ -87,7 +87,7 @@ export function AssignmentDialog({ roster, draft, fromStaff = false, onClose, on
     if (fromStaff && !slot?.ok) return;
     if (step === "edit" && occupied) {
       if (occupied.isNightRestDay) {
-        setError("روز تعطیل پس از شیفت شب تا زمانی که شیفت شب برقرار است، قابل تغییر یا جایگزینی نیست.");
+        setError("روز پس از شیفت شب باید خالی بماند.");
         return;
       }
       setStep("replace");
@@ -153,7 +153,7 @@ export function AssignmentDialog({ roster, draft, fromStaff = false, onClose, on
         {checkingSlot && <p role="status">در حال بررسی شیفت…</p>}
         {step === "edit" && occupied && <p className="assignment-error" role="status">
           {occupied.isNightRestDay
-            ? "روز تعطیل پس از شیفت شب تا زمانی که شیفت شب برقرار است، قابل تغییر یا جایگزینی نیست."
+            ? "روز پس از شیفت شب باید خالی بماند."
             : "برای این پرستار در تاریخ انتخاب‌شده شیفتی ثبت شده است. برای تغییر آن، جایگزینی را تأیید کنید."}
         </p>}
         {slot?.ok === false && <p className="assignment-error" role="alert">{slot.message}</p>}

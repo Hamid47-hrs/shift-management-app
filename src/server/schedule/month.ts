@@ -18,7 +18,7 @@ export async function readMonthlyRoster(year: number, month: number) {
       user: { select: { fullName: true } },
       assignments: {
         where: { OR: [{ schedule: { year, month } }, { date: previousDate }] },
-        select: { id: true, revision: true, date: true, shiftType: true, nightRestForId: true },
+        select: { id: true, revision: true, date: true, shiftType: true },
       },
     },
   });
@@ -28,11 +28,11 @@ export async function readMonthlyRoster(year: number, month: number) {
       .map(({ date }) => new Date(date.getTime() + 86_400_000).toISOString().slice(0, 10)));
     const shifts = Object.fromEntries(assignments
       .filter(({ date }) => date >= firstDay && date <= lastDay)
-      .map(({ date, nightRestForId, ...shift }) => {
+      .map(({ date, ...shift }) => {
         const dateKey = date.toISOString().slice(0, 10);
         return [dateKey, {
           ...shift,
-          isNightRestDay: nightRestForId !== null || nextDayOfNight.has(dateKey),
+          isNightRestDay: nextDayOfNight.has(dateKey),
         }];
       })) as Partial<Record<string, RosterShift>>;
     return { ...nurse, name: user.fullName, shifts };

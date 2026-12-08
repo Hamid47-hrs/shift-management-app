@@ -8,15 +8,15 @@ import { UserRole } from "../src/generated/prisma/enums";
 import { currentJalaliMonth, jalaliDayToDatabaseDate, jalaliMonthDateRange } from "../src/lib/calendar/jalali";
 import { countMonthlyShiftUnits } from "../src/lib/schedule/shift-count";
 
-test("monthly totals weight DAY and EVENING once, NIGHT twice, and OFF and LEAVE zero", () => {
+test("monthly totals weight DAY and EVENING once, NIGHT and LONG twice, and LEAVE zero", () => {
   assert.equal(countMonthlyShiftUnits([
     { shiftType: "DAY" },
     { shiftType: "EVENING" },
     { shiftType: "NIGHT" },
-    { shiftType: "OFF" },
+    { shiftType: "LONG" },
     { shiftType: "LEAVE" },
-  ]), 4);
-  assert.equal(countMonthlyShiftUnits([{ shiftType: "OFF" }, { shiftType: "NIGHT" }]), 2);
+  ]), 6);
+  assert.equal(countMonthlyShiftUnits([]), 0);
 });
 
 test("Jalali month ranges include their first and last Gregorian dates, but not the next month", () => {

@@ -70,27 +70,12 @@ test("personal schedule requires a Nurse session and returns only that user's se
     data: [
       { nurseId: nurse.id, scheduleId: currentSchedule.id, date: jalaliDayToDatabaseDate(month.year, 1, 1), shiftType: "DAY" },
       { nurseId: nurse.id, scheduleId: currentSchedule.id, date: jalaliDayToDatabaseDate(month.year, 1, 2), shiftType: "EVENING" },
-      { nurseId: nurse.id, scheduleId: currentSchedule.id, date: jalaliDayToDatabaseDate(month.year, 1, 3), shiftType: "OFF" },
       { nurseId: nurse.id, scheduleId: currentSchedule.id, date: jalaliDayToDatabaseDate(month.year, 1, 4), shiftType: "LEAVE" },
+      { nurseId: nurse.id, scheduleId: currentSchedule.id, date: jalaliDayToDatabaseDate(month.year, 1, 5), shiftType: "LONG" },
       { nurseId: nurse.id, scheduleId: currentSchedule.id, date: jalaliDayToDatabaseDate(month.year, 1, 6), shiftType: "NIGHT" },
       { nurseId: nurse.id, scheduleId: followingSchedule.id, date: jalaliDayToDatabaseDate(month.year, 2, 1), shiftType: "NIGHT" },
       { nurseId: otherNurse.id, scheduleId: currentSchedule.id, date: jalaliDayToDatabaseDate(month.year, 1, 5), shiftType: "NIGHT" },
-      { nurseId: nurse.id, scheduleId: currentSchedule.id, date: jalaliDayToDatabaseDate(month.year, 2, 2), shiftType: "DAY" },
     ],
-  });
-  const night = await db.shiftAssignment.findUniqueOrThrow({
-    where: { nurseId_date: { nurseId: nurse.id, date: jalaliDayToDatabaseDate(month.year, 1, 6) } },
-    select: { id: true },
-  });
-  await db.shiftAssignment.create({
-    data: {
-      nurseId: nurse.id,
-      scheduleId: currentSchedule.id,
-      date: jalaliDayToDatabaseDate(month.year, 1, 7),
-      shiftType: "OFF",
-      isGeneratedNightRest: true,
-      nightRestForId: night.id,
-    },
   });
 
   await withRequest(() => assert.rejects(readPersonalSchedule(month), redirectTo(monthHref(month, "/sign-in"))));
@@ -100,20 +85,21 @@ test("personal schedule requires a Nurse session and returns only that user's se
   const before = await db.shiftAssignment.count({ where: { scheduleId: currentSchedule.id } });
   const ownMonth = await asUser(nurseUser.id, () => readPersonalSchedule(month));
   assert.equal(ownMonth.name, nurseUser.fullName);
-  assert.equal(ownMonth.workingShiftCount, 4);
+  assert.equal(ownMonth.workingShiftCount, 6);
   assert.deepEqual(ownMonth.shifts, {
     [jalaliDayToDatabaseDate(month.year, 1, 1).toISOString().slice(0, 10)]: "DAY",
     [jalaliDayToDatabaseDate(month.year, 1, 2).toISOString().slice(0, 10)]: "EVENING",
-    [jalaliDayToDatabaseDate(month.year, 1, 3).toISOString().slice(0, 10)]: "OFF",
     [jalaliDayToDatabaseDate(month.year, 1, 4).toISOString().slice(0, 10)]: "LEAVE",
+    [jalaliDayToDatabaseDate(month.year, 1, 5).toISOString().slice(0, 10)]: "LONG",
     [jalaliDayToDatabaseDate(month.year, 1, 6).toISOString().slice(0, 10)]: "NIGHT",
-    [jalaliDayToDatabaseDate(month.year, 1, 7).toISOString().slice(0, 10)]: "OFF",
   });
+  assert.equal(await db.shiftAssignment.findUnique({
+    where: { nurseId_date: { nurseId: nurse.id, date: jalaliDayToDatabaseDate(month.year, 1, 7) } },
+  }), null);
   const following = await asUser(nurseUser.id, () => readPersonalSchedule(nextMonth));
   assert.equal(following.workingShiftCount, 2);
   assert.deepEqual(Object.values(following.shifts), ["NIGHT"]);
   const staffPage = await asUser(headNurse.id, () => listStaff(month));
   assert.equal(staffPage.people.find(({ id }) => id === nurseUser.id)?.workingShifts, ownMonth.workingShiftCount);
-  assert.equal(staffPage.people.find(({ id }) => id === nurseUser.id)?.workingShiftAssignmentCount, 4);
   assert.equal(await db.shiftAssignment.count({ where: { scheduleId: currentSchedule.id } }), before);
 });

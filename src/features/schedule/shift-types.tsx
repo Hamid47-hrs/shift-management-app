@@ -4,7 +4,7 @@ export const shiftStyles = {
   DAY: { symbol: "D", label: "روز", className: "shift-day" },
   EVENING: { symbol: "E", label: "عصر", className: "shift-evening" },
   NIGHT: { symbol: "N", label: "شب", className: "shift-night" },
-  OFF: { symbol: "-", label: "آزاد", className: "shift-off" },
+  LONG: { symbol: "L", label: "شیفت بلند", className: "shift-long" },
   LEAVE: { symbol: "X", label: "مرخصی", className: "shift-leave" },
 } satisfies Record<ShiftType, { symbol: string; label: string; className: string }>;
 

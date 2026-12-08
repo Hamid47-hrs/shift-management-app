@@ -29,13 +29,13 @@ test("assignment writes persist atomically and preserve other editors’ changes
       nurseIds.push(user.nurse!.id);
     }
     const create: Extract<AssignmentCommand, { kind: "create" }> = {
-      kind: "create", nurseId: nurseIds[0], date: { year, month: 5, day: 1 }, shiftType: "OFF",
+      kind: "create", nurseId: nurseIds[0], date: { year, month: 5, day: 1 }, shiftType: "LONG",
     };
     const attempts = await Promise.allSettled([writeAssignment(db, create), writeAssignment(db, create)]);
     assert.equal(attempts.filter((result) => result.status === "fulfilled").length, 1);
     assert.ok(attempts.some((result) => result.status === "rejected" && result.reason instanceof AssignmentConflict));
     const before = await db.shiftAssignment.findFirstOrThrow({ where: { nurseId: nurseIds[0] } });
-    assert.equal(before.shiftType, "OFF");
+    assert.equal(before.shiftType, "LONG");
 
     const update = { ...create, kind: "update" as const, id: before.id, revision: before.revision };
     const nextDate = { year, month: 6, day: 2 };

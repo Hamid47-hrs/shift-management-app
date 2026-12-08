@@ -11,7 +11,7 @@ export function Legend() {
           <span className="legend-item" key={type}><span aria-hidden><ShiftBadge type={type} /></span>{shiftStyles[type].label}</span>
         ))}
       </div>
-      <p className="legend-note"><Info size={15} aria-hidden />خانهٔ خالی یعنی شیفتی ثبت نشده است.</p>
+      <p className="legend-note"><Info size={15} aria-hidden />خانهٔ خالی یعنی شیفت آزاد.</p>
     </footer>
   );
 }

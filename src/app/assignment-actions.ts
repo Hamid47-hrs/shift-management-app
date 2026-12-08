@@ -56,7 +56,7 @@ export async function readStaffAssignment(input: unknown): Promise<{ ok: true; s
         isActive: true,
         assignments: {
           where: { date },
-          select: { id: true, revision: true, shiftType: true, nightRestForId: true },
+          select: { id: true, revision: true, shiftType: true },
         },
       },
     });
@@ -72,7 +72,7 @@ export async function readStaffAssignment(input: unknown): Promise<{ ok: true; s
         id: shift.id,
         revision: shift.revision,
         shiftType: shift.shiftType,
-        isNightRestDay: shift.nightRestForId !== null || previousDay?.shiftType === "NIGHT",
+        isNightRestDay: previousDay?.shiftType === "NIGHT",
       } : null,
     };
   } catch {

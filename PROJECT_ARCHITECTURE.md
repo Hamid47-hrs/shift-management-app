@@ -29,7 +29,7 @@ The `@/` import alias resolves within `src`. Prisma generates client code under 
 
 The schedule page validates the Jalali `year` and `month` query parameters with Zod. The page and schedule service check the current session and role before loading the roster. A server-side Prisma query selects nurse identities and assignments for the displayed month. The client filters the loaded rows by name as the user types. Month totals are computed from the complete roster. Assignment forms submit to a Server Action that checks the current database role, validates the command with Zod, and revalidates the dashboard after a write or conflict.
 
-At `/`, a `NURSE` session receives a separate read-only weekly calendar. The personal schedule service accepts only a Jalali month, obtains the user from the live session, and queries assignments through that user’s Nurse profile. The rendered calendar aligns dates Saturday through Friday and uses the existing shift color definitions. The monthly count includes only `DAY`, `EVENING`, and `NIGHT` assignments. The leave-request action links to `/requests?category=LEAVE`.
+At `/`, a `NURSE` session receives a separate read-only weekly calendar. The personal schedule service accepts only a Jalali month, obtains the user from the live session, and queries assignments through that user’s Nurse profile. The rendered calendar aligns dates Saturday through Friday and uses the shared shift color definitions. Monthly workload units are calculated centrally: DAY and EVENING count once, NIGHT and LONG twice, and LEAVE zero.
 
 ## Data model
 
@@ -39,9 +39,9 @@ At `/`, a `NURSE` session receives a separate read-only weekly calendar. The per
 | `Session` | SHA-256 `tokenHash` primary key, foreign key `userId`, and indexed `expiresAt`. Deleting a user cascades to their sessions. |
 | `Nurse` | `id`, unique foreign key `userId`, unique `employeeNumber`, `isActive`, `createdAt`, `updatedAt`. A nurse can have many assignments. |
 | `ShiftSchedule` | `id`, Jalali `year`, Jalali `month`, `createdAt`, `updatedAt`. The pair `(year, month)` is unique. |
-| `ShiftAssignment` | `id`, foreign keys `scheduleId` and `nurseId`, `date`, `shiftType`, `revision`, optional self-reference `nightRestForId`, `isGeneratedNightRest`, `createdAt`, `updatedAt`. Each `(nurseId, date)` and each `nightRestForId` is unique. Index `(scheduleId, date)` supports monthly retrieval. |
+| `ShiftAssignment` | `id`, foreign keys `scheduleId` and `nurseId`, `date`, `shiftType`, `revision`, `createdAt`, `updatedAt`. Each `(nurseId, date)` is unique. Index `(scheduleId, date)` supports monthly retrieval. |
 
-Prisma enums define the roles `ADMIN`, `HEAD_NURSE`, and `NURSE`, and the shift types `DAY`, `EVENING`, `NIGHT`, `OFF`, and `LEAVE`. Assignment dates use PostgreSQL `DATE` with Gregorian calendar values. Audit timestamps use `timestamptz` and represent UTC instants. The initial SQL migration restricts schedule months to `1`–`12`, enforces nonnegative assignment revisions, and prevents deletion of records referenced by assignments. Future leave and shift-change request models can reference users, nurses, and assignments through foreign keys.
+Prisma enums define the roles `ADMIN`, `HEAD_NURSE`, and `NURSE`, and the shift types `DAY`, `EVENING`, `NIGHT`, `LONG`, and `LEAVE`. Assignment dates use PostgreSQL `DATE` with Gregorian calendar values. Audit timestamps use `timestamptz` and represent UTC instants. The initial SQL migration restricts schedule months to `1`–`12`, enforces nonnegative assignment revisions, and prevents deletion of records referenced by assignments. Future leave and shift-change request models can reference users, nurses, and assignments through foreign keys.
 
 Username-based sign-in validates credentials on the server and verifies the seeded scrypt hash. The browser receives a random 256-bit token in an HttpOnly, SameSite=Lax cookie with Secure enabled in production. PostgreSQL stores its digest and a 12-hour expiry. Protected reads check expiry and the user’s current database role. Signing out deletes the session. The development seed uses a transaction and skips conflicting inserts to preserve existing accounts and assignments.
 
@@ -52,7 +52,7 @@ Username-based sign-in validates credentials on the server and verifies the seed
 - All nurses appear in the grid, including inactive nurses whose schedules may need to be reviewed. New assignments and moves to another nurse require an active destination nurse. Existing assignments remain editable.
 - The first assignment creates its monthly schedule in the same transaction. The service derives the schedule month from the assignment date. A reassignment across months updates the date and schedule together. Duplicate destinations produce a conflict, and revision checks detect stale edits and deletions.
 - Assignment writes lock affected nurse rows in a consistent order, serializing dependent writes and monthly-limit checks. Each update checks the submitted revision in its write predicate and increments it atomically. Deletion also checks the revision.
-- A `NIGHT` assignment creates a linked `OFF` row on the following calendar date. Generated rest rows are deleted when their NIGHT is changed, moved, or deleted; a pre-existing manual OFF row is linked while protected and released without deletion. The following OFF cannot be edited or deleted while its NIGHT remains, and NIGHT assignments require two complete days between them.
+- A `NIGHT` assignment requires the following calendar date to remain empty. No assignment is stored for that rest day, and server-side checks apply to every write path. Editing, moving, or deleting a NIGHT naturally releases its former following date. NIGHT assignments require two complete days between them.
 - Deletion requires explicit confirmation. Validation and conflict messages appear in Persian. The grid has loading, empty, and error states.
 
 | Shift | Symbol | Background |
@@ -60,10 +60,10 @@ Username-based sign-in validates credentials on the server and verifies the seed
 | `DAY` | D | Green |
 | `EVENING` | E | Yellow |
 | `NIGHT` | N | Red |
-| `OFF` | - | White |
+| `LONG` | L | Violet |
 | `LEAVE` | X | Gray |
 
-A missing assignment and `OFF` both count as a day without a scheduled shift. Missing assignments appear as empty cells. An ordinary explicit `OFF` appears as a white `-` cell and can be edited or deleted; an OFF linked to a preceding NIGHT is displayed but locked.
+A free day is represented only by a missing assignment and appears as an empty cell. The monthly workload maximum remains configured centrally and is enforced using the same weighted units shown in monthly totals.
 
 ## Runtime and verification
 

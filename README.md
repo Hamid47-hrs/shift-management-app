@@ -4,7 +4,7 @@ Shift Management App is a hospital scheduling application for nursing staff. Hea
 
 ## Project status
 
-The Persian RTL dashboard at `/` opens on the current Jalali month in Tehran. Head Nurses and Admins see the staff roster; NURSE accounts see only their own weekly calendar and monthly working-shift count. Each roster row shows the nurse’s employee number and daily assignments. Empty cells indicate an unassigned date, and a white dash indicates an explicitly assigned day off.
+The Persian RTL dashboard at `/` opens on the current Jalali month in Tehran. Head Nurses and Admins see the staff roster; NURSE accounts see only their own weekly calendar and monthly workload count. Each roster row shows the nurse’s employee number and daily assignments. An empty cell is a free day; shift codes appear only for assigned shifts.
 
 Nurses can navigate Jalali months and use the leave-request button to open the existing request workflow at `/requests?category=LEAVE`. Other users cannot view a Nurse’s personal dashboard.
 
@@ -12,7 +12,7 @@ Use the arrows beside the month heading to move between schedules. A URL such as
 
 Type part of a nurse’s name to filter the table immediately. Search recognizes common Persian and Arabic letter variants, diacritics, and spacing. The summary counts describe the full selected month. Clearing the field restores the full roster.
 
-Click an active nurse’s empty cell to assign `DAY`. Each click on an assigned cell advances one step through `DAY → EVENING → NIGHT → OFF → LEAVE → DAY`. Assigning `NIGHT` also creates a locked `OFF` assignment for the following date; changing, moving, or deleting that `NIGHT` releases the associated rest day. At least two complete days must separate NIGHT shifts. The badge updates after the server accepts the change. If a scheduling rule blocks it, the roster shows the reason in Persian.
+Click an active nurse’s empty cell to assign `DAY`. Each click on an assigned cell advances through `DAY → EVENING → NIGHT → LONG → LEAVE → DAY`. A `NIGHT` shift reserves the following date as an empty free day; changing, moving, or deleting that `NIGHT` releases the date without creating an assignment. At least two complete days must separate NIGHT shifts. Monthly workload totals count DAY and EVENING as one unit and NIGHT and LONG as two units; LEAVE and free days count as zero. The badge updates after the server accepts the change. If a scheduling rule blocks it, the roster shows the reason in Persian.
 
 Use **تعریف شیفت جدید** to choose the initial shift type, nurse, and date. The pencil button in an assigned cell opens the full editor. Moves show the source and destination for confirmation. Deletions also require confirmation and leave the cell unassigned.
 

@@ -13,7 +13,6 @@ export const demoNurses = [
     shifts: [
       { day: 1, shiftType: ShiftType.DAY },
       { day: 2, shiftType: ShiftType.DAY },
-      { day: 3, shiftType: ShiftType.OFF },
     ],
   },
   {
@@ -23,7 +22,6 @@ export const demoNurses = [
     shifts: [
       { day: 1, shiftType: ShiftType.EVENING },
       { day: 4, shiftType: ShiftType.NIGHT },
-      { day: 5, shiftType: ShiftType.OFF },
     ],
   },
   {
@@ -33,7 +31,7 @@ export const demoNurses = [
     shifts: [
       { day: 2, shiftType: ShiftType.LEAVE },
       { day: 3, shiftType: ShiftType.EVENING },
-      { day: 5, shiftType: ShiftType.NIGHT },
+      { day: 6, shiftType: ShiftType.NIGHT },
     ],
   },
 ];

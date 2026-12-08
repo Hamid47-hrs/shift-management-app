@@ -41,7 +41,7 @@ test("personal calendar displays each shift using the shared shift colors and la
     { type: "DAY", symbol: "D", className: "shift-day" },
     { type: "EVENING", symbol: "E", className: "shift-evening" },
     { type: "NIGHT", symbol: "N", className: "shift-night" },
-    { type: "OFF", symbol: "-", className: "shift-off" },
+    { type: "LONG", symbol: "L", className: "shift-long" },
     { type: "LEAVE", symbol: "X", className: "shift-leave" },
   ] as const;
   for (const { type, symbol, className } of expected) {
