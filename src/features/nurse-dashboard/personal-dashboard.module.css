@@ -9,7 +9,7 @@
 .day { display: grid; justify-items: center; align-content: start; gap: 7px; height: 100%; padding: 8px 3px; }
 .day time { font-size: 15px; font-weight: 680; }
 .shift { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px; font-size: 11px; line-height: 1.5; }
-.shift :global(.shift-badge) { width: 24px; height: 24px; }
+.shiftCode { font: 650 14px/1 var(--font-sans); }
 .summary { display: grid; gap: 20px; padding: 20px; }
 .summaryItem { display: flex; align-items: flex-start; gap: 12px; }
 .summaryItem h2 { margin-bottom: 4px; font-size: 14px; font-weight: 650; }

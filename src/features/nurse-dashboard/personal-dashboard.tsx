@@ -81,17 +81,17 @@ export function PersonalDashboard({
                       const shift =
                         shiftType && personalShiftPresentation(shiftType);
                       return (
-                        <td key={day.key}>
+                        <td
+                          key={day.key}
+                          className={shift ? shift.className : undefined}
+                        >
                           <div className={styles.day}>
                             <time dateTime={day.key}>
                               {persianNumber.format(day.number)}
                             </time>
                             {shift && (
                               <div className={styles.shift}>
-                                <span
-                                  aria-hidden="true"
-                                  className={`shift-badge ${shift.className}`}
-                                >
+                                <span aria-hidden="true" className={styles.shiftCode}>
                                   {shift.symbol}
                                 </span>
                               </div>
