@@ -79,6 +79,14 @@ model Session {
   @@index([expiresAt])
 }
 
+model LoginAttempt {
+  keyHash         String   @id @db.Char(64)
+  windowStartedAt DateTime @db.Timestamptz(3)
+  attempts        Int
+
+  @@index([windowStartedAt])
+}
+
 model Nurse {
   id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId         String            @unique @db.Uuid

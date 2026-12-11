@@ -10,6 +10,10 @@ const conversationMigration = readFileSync(new URL(
   "../prisma/migrations/20261208212100_request_conversations/migration.sql",
   import.meta.url,
 ), "utf8");
+const loginAttemptMigration = readFileSync(new URL(
+  "../prisma/migrations/20261211190000_login_attempt_windows/migration.sql",
+  import.meta.url,
+), "utf8");
 
 test("shift migration removes only OFF assignments and preserves remaining shift values", () => {
   assert.match(migration, /BEGIN;/);
@@ -30,4 +34,14 @@ test("request conversation migration uses cascading ownership and adds only null
   assert.match(conversationMigration, /ADD COLUMN "requestMessageId" UUID;/);
   assert.doesNotMatch(conversationMigration, /DELETE FROM|DROP TABLE|TRUNCATE/);
   assert.match(conversationMigration, /COMMIT;/);
+});
+
+test("login-attempt migration stores only a bounded hashed-username counter", () => {
+  assert.match(loginAttemptMigration, /BEGIN;/);
+  assert.match(loginAttemptMigration, /"keyHash" CHAR\(64\) NOT NULL/);
+  assert.match(loginAttemptMigration, /"windowStartedAt" TIMESTAMPTZ\(3\) NOT NULL/);
+  assert.match(loginAttemptMigration, /"attempts" BETWEEN 1 AND 11/);
+  assert.match(loginAttemptMigration, /CREATE INDEX "LoginAttempt_windowStartedAt_idx"/);
+  assert.doesNotMatch(loginAttemptMigration, /FOREIGN KEY|DROP TABLE|DELETE FROM|TRUNCATE/);
+  assert.match(loginAttemptMigration, /COMMIT;/);
 });

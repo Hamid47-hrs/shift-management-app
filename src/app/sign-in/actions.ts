@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { verifyPassword } from "@/server/auth/password";
 import { endSession, signedInPath, startSession } from "@/server/auth/session";
+import { clearLoginAttempts, consumeLoginAttempt } from "@/server/auth/login-rate-limit";
 import { database } from "@/server/db/connection";
 import { monthQuery } from "@/lib/calendar/month-selection";
 
@@ -18,7 +19,9 @@ export async function signIn(_previous: string, form: FormData) {
   const { data: month } = monthQuery.safeParse({ year: form.get("year"), month: form.get("month") });
   let destination: string;
   try {
-    const user = await database().user.findUnique({
+    const db = database();
+    if (!await consumeLoginAttempt(db, parsed.data.username)) return "نام کاربری یا گذرواژه درست نیست.";
+    const user = await db.user.findUnique({
       where: { username: parsed.data.username },
       select: { id: true, role: true, passwordHash: true },
     });
@@ -26,6 +29,7 @@ export async function signIn(_previous: string, form: FormData) {
     if (!valid || !user) return "نام کاربری یا گذرواژه درست نیست.";
     const home = signedInPath(user.role, month);
     if (!home) return "حساب شما دسترسی لازم برای ورود را ندارد.";
+    await clearLoginAttempts(db, parsed.data.username);
     await startSession(user.id);
     destination = home;
   } catch {

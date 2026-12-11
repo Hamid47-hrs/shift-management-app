@@ -70,7 +70,7 @@ After editing `prisma/schema.prisma`, run `npm run db:migrate -- --name <change_
 
 The development seed creates the `demo-head-nurse` account, three nurses, and assignments for the current Jalali month in `Asia/Tehran`. Running it again inserts missing demo rows and preserves existing passwords, profiles, and assignments. The sample nurse accounts receive random passwords.
 
-The dashboard reads the live PostgreSQL roster. The sign-out control is in the top bar. Sessions expire after 12 hours, and signing out revokes the session immediately. Production uses a Secure cookie. Access the local Compose stack through its loopback address and use HTTPS on deployed hosts.
+The dashboard reads the live PostgreSQL roster. Sign-in attempts are limited to ten per normalized username in a 15-minute window using PostgreSQL, so the limit is shared across app instances. A successful sign-in clears that username's counter; throttled attempts use the same response as invalid credentials. The sign-out control is in the top bar. Sessions expire after 12 hours, and signing out revokes the session immediately. Production uses a Secure cookie. Access the local Compose stack through its loopback address and use HTTPS on deployed hosts.
 
 ## Continuous integration
 
