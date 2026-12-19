@@ -38,19 +38,27 @@ async function fixture(t: TestContext, year: number, ...adjacentYears: number[])
   const suffix = randomUUID();
   const username = (name: string) => `phase8-${name}-${suffix}`;
   const names = ["manager", "active", "inactive"].map(username);
-  const owned = { user: { username: { in: names } } };
+  const userIds: string[] = [];
   t.after(async () => {
-    await db.$transaction([
-      db.shiftAssignment.deleteMany({ where: { nurse: owned } }),
-      db.nurse.deleteMany({ where: owned }),
-      db.user.deleteMany({ where: { username: { in: names } } }),
-      db.shiftSchedule.deleteMany({ where: { year: years, assignments: { none: {} } } }),
-    ]);
+    if (userIds.length) {
+      await db.$transaction([
+        db.shiftAssignment.deleteMany({ where: { nurse: { userId: { in: userIds } } } }),
+        db.nurse.deleteMany({ where: { userId: { in: userIds } } }),
+        db.notification.deleteMany({ where: { recipientId: { in: userIds } } }),
+        db.requestMessageRead.deleteMany({ where: { recipientId: { in: userIds } } }),
+        db.requestMessage.deleteMany({ where: { senderId: { in: userIds } } }),
+        db.request.deleteMany({ where: { OR: [{ requesterId: { in: userIds } }, { reviewerId: { in: userIds } }] } }),
+        db.session.deleteMany({ where: { userId: { in: userIds } } }),
+        db.user.deleteMany({ where: { id: { in: userIds } } }),
+        db.shiftSchedule.deleteMany({ where: { year: years, assignments: { none: {} } } }),
+      ]);
+    }
   });
 
   const manager = await db.user.create({ data: {
     username: names[0], fullName: "Test manager", role: "HEAD_NURSE", passwordHash: "disabled",
   } });
+  userIds.push(manager.id);
   async function nurse(name: string, isActive: boolean) {
     return db.nurse.create({ data: {
       employeeNumber: username(name), isActive,
@@ -59,6 +67,7 @@ async function fixture(t: TestContext, year: number, ...adjacentYears: number[])
   }
   const active = await nurse("active", true);
   const inactive = await nurse("inactive", false);
+  userIds.push(active.userId, inactive.userId);
   const create = {
     kind: "create", nurseId: active.id, date: { year: String(year), month: "1", day: "1" }, shiftType: "DAY",
   };

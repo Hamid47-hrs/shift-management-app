@@ -19,6 +19,7 @@ FROM dependencies AS database-tools
 RUN node node_modules/@prisma/engines/scripts/postinstall.js \
     && test -n "$(find node_modules/@prisma/engines -maxdepth 1 -type f -name 'schema-engine-*' -print -quit)"
 COPY prisma.config.ts ./
+COPY tsconfig.json ./
 COPY prisma ./prisma
 COPY src ./src
 RUN install -d -o node -g node src/generated

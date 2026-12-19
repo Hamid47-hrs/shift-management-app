@@ -2,19 +2,47 @@ import { randomBytes } from "node:crypto";
 import { UserRole } from "../src/generated/prisma/enums";
 import { currentJalaliMonth, jalaliDayToDatabaseDate } from "../src/lib/calendar/jalali";
 import { seedEnvironmentSchema } from "../src/lib/config/database";
+import { maxMonthlyWorkingShifts, workingShiftTypes } from "../src/lib/config/schedule";
+import { countMonthlyShiftUnits } from "../src/lib/schedule/shift-count";
+import { newPasswordInput } from "../src/features/profile/profile-fields";
 import { hashPassword } from "../src/server/auth/password";
 import { createPrismaClient } from "../src/server/db/client";
 import { demoNotifications, demoNurses, demoRequests, headNurse } from "./dev-data";
+
+function validateDemoShifts() {
+  for (const nurse of demoNurses) {
+    const shifts = [...nurse.shifts].sort((a, b) => a.day - b.day);
+    if (countMonthlyShiftUnits(shifts) > maxMonthlyWorkingShifts) {
+      throw new Error(`Demo schedule for ${nurse.username} exceeds the monthly workload limit.`);
+    }
+
+    const nights = shifts.filter(({ shiftType }) => shiftType === "NIGHT");
+    for (const night of nights) {
+      if (shifts.some(({ day }) => day === night.day + 1)) {
+        throw new Error(`Demo schedule for ${nurse.username} assigns a shift on the rest day after NIGHT.`);
+      }
+      if (nights.some((other) => other.day !== night.day && Math.abs(other.day - night.day) < 3)) {
+        throw new Error(`Demo schedule for ${nurse.username} has insufficient rest between NIGHT shifts.`);
+      }
+    }
+
+    if (shifts.some(({ shiftType }) => !workingShiftTypes.includes(shiftType) && shiftType !== "LEAVE")) {
+      throw new Error(`Demo schedule for ${nurse.username} contains an unsupported shift type.`);
+    }
+  }
+}
 
 async function seed() {
   if (process.env.NODE_ENV === "production") throw new Error("The development seed requires a non-production environment.");
 
   const { SEED_HEAD_NURSE_PASSWORD } = seedEnvironmentSchema.parse(process.env);
+  const headNursePassword = newPasswordInput.shape.newPassword.parse(SEED_HEAD_NURSE_PASSWORD);
+  validateDemoShifts();
   const accounts = await Promise.all([
     {
       ...headNurse,
       role: UserRole.HEAD_NURSE,
-      password: SEED_HEAD_NURSE_PASSWORD,
+      password: headNursePassword,
     },
     ...demoNurses.map(({ username, fullName }) => ({
       username,
